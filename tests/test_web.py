@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+import time
+from collections.abc import Iterator, Sequence
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from werkzeug.security import generate_password_hash
 
-from pizzapulse.agent import AgentResponse, LLMUsage, Turn
+from pizzapulse.agent import PROGRESS_LABELS, AgentResponse, LLMUsage, Progress, Turn
 from pizzapulse.agent.schemas import Chart
 from pizzapulse.config import ConfigError, load_settings
 from pizzapulse.db import StoreScope
@@ -87,6 +88,8 @@ class FakeBackend:
     def __init__(self) -> None:
         self.calls: list[tuple[str, StoreScope, list[Turn], str]] = []
         self.raise_error = False
+        self.fail_mid_stream = False
+        self.step_delay_s = 0.0
 
     def ask(
         self, question: str, scope: StoreScope, history: Sequence[Turn], request_id: str
@@ -105,6 +108,17 @@ class FakeBackend:
             chart=Chart(type="bar", x="day", y=("revenue",)),
             usage=[LLMUsage("understand", "m", 10, 2, 8, 0, 1.0)],
         )
+
+    def ask_stream(
+        self, question: str, scope: StoreScope, history: Sequence[Turn], request_id: str
+    ) -> Iterator[Progress | AgentResponse]:
+        for step in ("understand", "generate", "execute", "explain"):
+            if self.step_delay_s:
+                time.sleep(self.step_delay_s)
+            yield Progress(step, PROGRESS_LABELS[step])
+            if self.fail_mid_stream and step == "execute":
+                raise RuntimeError("secret internal detail")
+        yield self.ask(question, scope, history, request_id)
 
     def store_names(self, scope: StoreScope) -> list[str]:
         names = {1: "Banjara Hills", 2: "Jubilee Hills", 3: "Gachibowli"}

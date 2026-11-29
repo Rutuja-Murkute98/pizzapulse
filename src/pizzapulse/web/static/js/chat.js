@@ -66,13 +66,44 @@
     const status = make("div", "typing");
     const dots = make("span", "dots");
     dots.append(make("span"), make("span"), make("span"));
-    status.append(pizzaImg(22), dots);
-    status.setAttribute("aria-label", "Looking that up");
+    const label = make("span", "typing-label", "Looking that up…");
+    label.setAttribute("role", "status");
+    status.append(pizzaImg(22), dots, label);
     card.appendChild(status);
     row.append(avatar, card);
     messages.appendChild(row);
     scrollDown();
     return card;
+  }
+
+  // Live progress: the step the agent is working on ("Writing the SQL…").
+  function setProgress(card, text) {
+    const label = card.querySelector(".typing-label");
+    if (label && text) label.textContent = text;
+  }
+
+  // Read a text/event-stream body and call handlers[event](data) for each event.
+  async function readEvents(body, handlers) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const frame = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        let event = "message";
+        const data = [];
+        frame.split("\n").forEach((line) => {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+        });
+        if (data.length && handlers[event]) handlers[event](JSON.parse(data.join("\n")));
+      }
+    }
   }
 
   function renderTable(columns, rows, truncated) {
@@ -211,9 +242,22 @@
     const card = addThinking();
     button.disabled = true;
     try {
-      const res = await post("/api/chat", { question });
+      // Streamed when the browser supports reading the body; the answer is the same either way.
+      const streaming = typeof ReadableStream !== "undefined" && typeof TextDecoder !== "undefined";
+      const res = await post(streaming ? "/api/chat/stream" : "/api/chat", { question });
       if (res.status === 401) {
         window.location.href = "/login";
+        return;
+      }
+      const type = res.headers.get("Content-Type") || "";
+      if (res.ok && res.body && type.startsWith("text/event-stream")) {
+        let finished = false;
+        await readEvents(res.body, {
+          progress: (d) => setProgress(card, d.label),
+          answer: (d) => { finished = true; renderAnswer(card, d); },
+          error: (d) => { finished = true; renderError(card, d.message); },
+        });
+        if (!finished) renderError(card, "The connection was interrupted. Please try again.");
         return;
       }
       let data = null;

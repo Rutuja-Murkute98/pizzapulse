@@ -2,9 +2,13 @@
 # automatically (the DNS A record must point at this server, ports 80 and 443 open).
 # Set TRUST_PROXY_HOPS=1 and SESSION_COOKIE_SECURE=true in .env when using this.
 {$DOMAIN} {
-	encode zstd gzip
+	# Compress everything except the live-progress stream: compressing it would hold events back.
+	@compressible not path /api/chat/stream
+	encode @compressible zstd gzip
 
 	reverse_proxy web:8000 {
+		# Send streamed chat progress to the browser as soon as the app writes it.
+		flush_interval -1
 		# LLM answers can take a while
 		transport http {
 			read_timeout 180s

@@ -28,6 +28,10 @@ for why it's shaped this way. The design below is unchanged except for the notes
   (default). Refusal fallbacks are on by default (`LLM_REFUSAL_FALLBACKS`).
 - **Retry budget:** `AGENT_MAX_RETRIES` = number of repair attempts after the first SQL draft.
   Timeouts, database rejections and outages are not retried.
+- **Live progress:** `PizzaPulseAgent.ask_stream` runs the same graph with LangGraph's
+  `stream(stream_mode=["updates", "values"])` and yields a `Progress(step, label)` as each
+  step starts (from the route the previous node chose), then the `AgentResponse`. `ask`
+  consumes the same stream, so both always agree.
 - **Graceful degradation:** if only the explain call fails, the rows are still returned with a
   short fixed message.
 - **`cannot_answer`:** the SQL writer can decline (e.g. profit: no cost data) → `refused` with its

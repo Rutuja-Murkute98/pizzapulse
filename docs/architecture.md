@@ -155,6 +155,29 @@ few-shot examples. Never SQL results, rows, or anything from `pii`.
 }
 ```
 
+### Live progress: `POST /api/chat/stream`
+
+Same request, checks and final body as `/api/chat`, sent as server-sent events
+(`text/event-stream`) so the page can show which step is running:
+
+```text
+event: progress
+data: {"step":"understand","label":"Understanding your question…","attempt":0}
+
+event: progress
+data: {"step":"generate","label":"Writing the SQL…","attempt":0}
+
+event: answer
+data: { …exactly the /api/chat response body… }
+```
+
+`progress` events carry only the step name and a fixed label: no SQL, rows or model text.
+Steps: understand, resolve, generate, validate, execute, repair (with `attempt`), explain.
+If something fails after the stream started, the last event is `error` (generic message +
+`request_id`). CSRF, validation and rate-limit failures happen before streaming and are normal
+JSON errors. The chat page uses the stream and falls back to `/api/chat` where a browser can't
+read response streams.
+
 ## 8. Non-functional targets (initial, revisit in Phase 9)
 
 - p50 end-to-end latency < 6 s, p95 < 15 s (two to three LLM calls per question).

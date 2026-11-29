@@ -116,6 +116,13 @@ Schedule the backup command with cron and copy dumps off the server.
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app_user="$DB_APP_USER" -v app_password="NEW" -v readonly_user="$DB_READONLY_USER" -v readonly_password="NEW2" -f -' < db/roles.sql
 ```
 
+### Streaming through a proxy
+The chat page streams progress from `POST /api/chat/stream` (server-sent events). The bundled
+Caddyfile already skips compression for that path and flushes immediately. Behind another
+proxy, turn off response buffering and compression for `/api/chat/stream` (nginx honours the
+`X-Accel-Buffering: no` header the app sends). If progress still arrives all at once, the
+answers are still correct; only the live step labels are lost.
+
 ### Scaling notes
 - Each gunicorn worker has its own connection pools: keep `WEB_CONCURRENCY × DB_POOL_MAX_SIZE ≤ 20`,
   the per-role `CONNECTION LIMIT` in `db/roles.sql`. Raise both together if needed.

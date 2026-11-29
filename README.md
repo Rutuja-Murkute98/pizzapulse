@@ -110,6 +110,9 @@ docker compose --profile seed run --rm seed
 The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
 [`docs/deployment.md`](docs/deployment.md).
 
+While an answer is being worked out, the chat shows the step in progress ("Writing the
+SQL…", "Running it on your stores' data…"), streamed from `POST /api/chat/stream`.
+
 ## Learning from feedback
 
 Managers can mark each answer 👍 or 👎. A 👍 proposes the question and its SQL as a new
