@@ -1,0 +1,43 @@
+[project]
+name = "pizzapulse"
+version = "0.1.0"
+description = "Text-to-SQL chatbot for pizza store managers"
+requires-python = ">=3.11"
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "T20"]  # T20 = no print()
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "src"]
+markers = [
+    "integration: needs PostgreSQL (set the TEST_*_DATABASE_URL variables; see README)",
+]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/pizzapulse", "evals", "data"]
+mypy_path = "src"
+explicit_package_bases = true
+ignore_missing_imports = true
+warn_unused_configs = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+[tool.coverage.run]
+source = ["src/pizzapulse"]
+branch = true
+
+[tool.coverage.report]
+skip_empty = true
+fail_under = 85
+exclude_also = ['if TYPE_CHECKING:', 'raise NotImplementedError', '^\s*\.\.\.$']

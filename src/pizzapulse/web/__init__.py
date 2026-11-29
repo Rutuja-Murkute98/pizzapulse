@@ -1,0 +1,181 @@
+"""Flask app factory: one app serves the JSON API and the Jinja2 pages (ADR-0001).
+
+app = create_app()                       # production: settings and pools from the env
+app = create_app(settings, repository=fake_repo, backend=fake_backend)   # tests
+"""
+
+from __future__ import annotations
+
+import atexit
+import logging
+import time
+import uuid
+from datetime import timedelta
+
+from flask import Flask, g, jsonify, render_template, request
+from psycopg_pool import ConnectionPool
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from pizzapulse.config import ConfigError, Settings, load_settings
+from pizzapulse.db import create_readonly_pool
+from pizzapulse.web import admin, api, auth, pages
+from pizzapulse.web.backend import AgentBackend, ChatBackend
+from pizzapulse.web.context import EXTENSION_KEY, AppServices
+from pizzapulse.web.ratelimit import Limiter, PgRateLimiter
+from pizzapulse.web.repository import PgRepository, Repository
+from pizzapulse.web.security import RateLimiter, add_security_headers
+
+logger = logging.getLogger("pizzapulse.web")
+
+MIN_SECRET_LENGTH = 32
+LOGIN_ATTEMPTS_PER_MINUTE = 10
+
+
+def _check_secret(secret: str, testing: bool) -> None:
+    if testing:
+        return
+    if len(secret) < MIN_SECRET_LENGTH or "change-me" in secret:
+        raise ConfigError(
+            "FLASK_SECRET_KEY must be a random string of at least 32 characters "
+            '(python -c "import secrets; print(secrets.token_urlsafe(48))")'
+        )
+
+
+def _app_pool(settings: Settings) -> ConnectionPool:
+    return ConnectionPool(
+        conninfo=settings.database.app_conninfo(),
+        min_size=1,
+        max_size=max(2, settings.database.pool_max_size // 2),
+        timeout=settings.database.pool_timeout_s,
+        check=ConnectionPool.check_connection,
+        name="pizzapulse-app",
+        kwargs={"autocommit": True},
+    )
+
+
+def _limiter(pool: ConnectionPool | None, name: str, per_minute: int) -> Limiter:
+    """Shared (database) limits in production; per-process limits when fakes are injected."""
+    if pool is None:
+        return RateLimiter(per_minute)
+    return PgRateLimiter(pool, name, per_minute)
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    repository: Repository | None = None,
+    backend: ChatBackend | None = None,
+    testing: bool = False,
+) -> Flask:
+    """Build the Flask app. Pools are created unless fakes are injected."""
+    settings = settings or load_settings()
+    _check_secret(settings.web.secret_key, testing)
+
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=settings.web.secret_key or "test-only-secret",
+        TESTING=testing,
+        SESSION_COOKIE_NAME="pizzapulse_session",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=settings.web.secure_cookies,
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+        MAX_CONTENT_LENGTH=16 * 1024,
+        JSON_SORT_KEYS=False,
+    )
+
+    hops = settings.web.trust_proxy_hops
+    if hops:  # behind a reverse proxy: trust its X-Forwarded-For / -Proto / -Host headers
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops
+        )
+
+    pools: list[ConnectionPool] = []
+    app_pool: ConnectionPool | None = None
+    if repository is None:
+        app_pool = _app_pool(settings)
+        pools.append(app_pool)
+        repository = PgRepository(app_pool)
+    if backend is None:
+        readonly_pool = create_readonly_pool(settings.database)
+        pools.append(readonly_pool)
+        backend = AgentBackend(settings, readonly_pool)
+    for pool in pools:
+        atexit.register(pool.close)
+
+    app.extensions[EXTENSION_KEY] = AppServices(
+        repository=repository,
+        backend=backend,
+        chat_limiter=_limiter(app_pool, "chat", settings.web.chat_requests_per_minute),
+        login_limiter=_limiter(app_pool, "login", LOGIN_ATTEMPTS_PER_MINUTE),
+    )
+    app.register_blueprint(auth.bp)
+    app.register_blueprint(pages.bp)
+    app.register_blueprint(api.bp)
+    app.register_blueprint(admin.bp)
+    _register_hooks(app)
+    if backend.demo_mode:
+        logger.warning("LLM_MODE=demo: answers come from built-in example queries, not Claude")
+    return app
+
+
+def _wants_json() -> bool:
+    return request.path.startswith("/api/") or request.path == "/health"
+
+
+def _register_hooks(app: Flask) -> None:
+    @app.before_request
+    def start_request() -> None:
+        g.request_id = uuid.uuid4().hex
+        g.started = time.perf_counter()
+
+    @app.after_request
+    def finish_request(response):  # type: ignore[no-untyped-def]
+        response.headers["X-Request-ID"] = g.get("request_id", "")
+        if not request.path.startswith("/static/"):
+            elapsed_ms = round((time.perf_counter() - g.get("started", time.perf_counter())) * 1000)
+            fields = {
+                "request_id": g.get("request_id"),
+                "method": request.method,
+                "path": request.path,
+                "status": response.status_code,
+                "duration_ms": elapsed_ms,
+            }
+            # Same facts as separate fields, so JSON log collectors can filter on them.
+            logger.info(
+                "%s %s -> %s in %d ms",
+                request.method,
+                request.path,
+                response.status_code,
+                elapsed_ms,
+                extra=fields,
+            )
+        return add_security_headers(response)
+
+    @app.errorhandler(HTTPException)
+    def http_error(exc: HTTPException):  # type: ignore[no-untyped-def]
+        if _wants_json():
+            return (
+                jsonify(
+                    error=exc.name.lower().replace(" ", "_"),
+                    message=exc.description,
+                    request_id=g.get("request_id"),
+                ),
+                exc.code,
+            )
+        return render_template("error.html", code=exc.code, message=exc.name), exc.code
+
+    @app.errorhandler(Exception)
+    def unexpected_error(exc: Exception):  # type: ignore[no-untyped-def]
+        logger.exception("unhandled error, request_id=%s", g.get("request_id"))
+        if _wants_json():
+            return (
+                jsonify(
+                    error="internal",
+                    message="Something went wrong. Please try again.",
+                    request_id=g.get("request_id"),
+                ),
+                500,
+            )
+        return render_template("error.html", code=500, message="Something went wrong"), 500

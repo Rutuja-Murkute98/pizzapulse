@@ -1,0 +1,85 @@
+# PizzaPulse — Build Plan
+
+Work on one phase at a time. Tick boxes as you go, and get approval before starting the next phase.
+
+## Phase 1 — Architecture
+- [x] Define end-to-end flow: question → agent → SQL → validate → execute → explain (`docs/architecture.md`)
+- [x] Draw architecture diagram (save in `docs/`) (Mermaid in `docs/architecture.md`)
+- [x] Decide LangGraph node/edge design at a high level (`docs/agent-graph.md`)
+- [x] Document key decisions (ADR-style notes in `docs/`) (`docs/adr/`, 9 ADRs, pending approval)
+
+## Phase 2 — DB schema
+- [x] Design tables: stores, menu_items, orders, order_items, customers, delivery, staff, promotions (+ special_days, pii.*, app.*; see `docs/data-model.md`)
+- [x] Mark PII columns explicitly (`pii` schema + `COMMENT 'PII'` + list in `docs/data-model.md`)
+- [x] Write DDL in `db/schema.sql` with keys, constraints, indexes
+- [x] Create read-only role and (optional) row-level security for store access (`db/roles.sql`, RLS in `db/schema.sql`, verified by `db/tests/verify_security.sql` on PostgreSQL 16.2)
+
+## Phase 3 — Synthetic data
+- [x] Generator script in `data/` (Hyderabad stores, 6–12 months of orders): `data/generate.py`, 10 stores, 12 months, ~600k orders
+- [x] Realistic patterns: weekends, lunch/dinner peaks, promotions, festival spikes (+ monsoon/rain, new-store ramp-up, menu & price changes): `data/patterns.py`
+- [x] Load script into Postgres: `data/load.py` (COPY, one transaction)
+- [x] Sanity-check row counts and distributions: `data/sanity.py` (15 integrity rules + 13 realism checks, all passing)
+
+## Phase 4 — Safe DB layer
+- [x] Connection pool using the read-only role (`db/pool.py`, settings in `config.py`)
+- [x] sqlglot validator: single SELECT only, block dangerous statements/functions (`db/validator.py`, `db/allowlist.py`)
+- [x] Auto-LIMIT, max rows, statement timeout (validator LIMIT + server-side cursor cap + per-txn timeouts)
+- [x] PII masking of result columns (`db/masking.py`)
+- [x] Store-scope enforcement (`StoreScope` → `app.store_ids` bound per transaction → RLS)
+- [x] Unit tests for validator and executor (185 new tests incl. integration; see `docs/safe-db-layer.md`)
+
+## Phase 5 — Semantic layer
+- [x] Table/column descriptions (business-friendly): `semantic/definitions/tables.yaml`, `glossary.yaml`
+- [x] Metric definitions (revenue, AOV, pizzas sold, delivery time…): `metrics.yaml` (20 metrics)
+- [x] Date-phrase rules in IST (today, last week, this month): `semantic/dates.py`
+- [x] Store-name aliases / fuzzy matching: `stores.yaml` + `semantic/stores.py`
+- [x] Few-shot question → SQL examples: `examples.yaml` (30, all run on the DB in tests)
+- [x] Relevant-schema retrieval for prompts: `semantic/retrieval.py`
+
+## Phase 6 — LangGraph agent
+- [x] State definition (`agent/state.py`)
+- [x] Nodes: understand/clarify → generate SQL → validate → execute → fix-on-error → explain (`agent/nodes.py`, `agent/graph.py`)
+- [x] Retry loop with max attempts (`AGENT_MAX_RETRIES` repairs; timeouts/rejections not retried)
+- [x] Clarifying-question path for ambiguous inputs (ambiguous intent, unknown/ambiguous/out-of-scope stores, unclear dates)
+- [x] Claude API integration and prompt files (`agent/llm.py`, `prompts/*.md`)
+- [x] Tests with mocked LLM (77 new tests incl. real-DB runs; no live Claude call made yet)
+
+## Phase 7 — Flask backend
+- [x] App factory, config from env (`web/__init__.py`, `config.py`)
+- [x] `/api/chat` endpoint (question → answer, SQL, rows) (`web/api.py`)
+- [x] Manager login/session and store scoping (`web/auth.py`; scope from `app.manager_stores` on every request)
+- [x] Error handling, rate limiting, request logging (+ CSRF, CSP and security headers)
+- [x] Health check endpoint (`GET /health`)
+- [x] API tests (`tests/test_web.py`)
+- [x] *(added later)* Self sign-up with admin approval, sign out, change password (`web/auth.py`, `web/admin.py`, migration `db/migrations/001_signup_approval.sql`)
+
+## Phase 8 — Flask web UI
+- [x] Jinja2 templates: login, chat page
+- [x] Static CSS/JS chat interface (fetch → `/api/chat`)
+- [x] "Show SQL" toggle and result table
+- [x] Simple charts for trend questions (dependency-free SVG, `static/js/chart.js`)
+- [x] Loading/error states, mobile-friendly layout (+ dark mode)
+
+## Phase 9 — Evaluation
+- [x] Eval set of 50–100 questions with expected results in `evals/` (60 accuracy + 26 safety, reference SQL)
+- [x] Execution-accuracy runner (`python -m evals.run`; oracle 100% / null 0% calibration)
+- [x] Safety evals (injection attempts, write queries, PII requests) (fail-on-any, hard invariants vs policy)
+- [x] Track latency and token cost; record baseline report (`evals/reports/BASELINE.md`; demo baseline recorded, **Claude baseline pending an API key**)
+
+## Phase 10 — Docker + deployment
+- [x] Dockerfile for Flask app (gunicorn) (non-root, health check; **image build not yet run: no Docker on the dev machine**)
+- [x] docker-compose with Postgres + app (+ `seed` job and Caddy HTTPS `proxy` profiles)
+- [x] Init scripts for schema, role, seed data (`db/init/02-roles.sh`; init and seed chain verified on a fresh DB)
+- [x] Production config, logging, secrets handling (`pizzapulse.wsgi`, JSON logs, ProxyFix, secrets only via env)
+- [x] Document the deployment steps (`docs/deployment.md`)
+- [ ] Deploy to a hosting provider (needs your server or account and a domain)
+
+## Phase 11 — Hardening (review, Tier 1)
+- [x] CI: lint, black, mypy, full test suite on PostgreSQL 16 with coverage, Docker build (`.github/workflows/ci.yml`)
+- [x] Type checking (`mypy`, clean) and coverage gate (`fail_under = 85`); pre-commit hooks
+- [x] Per-step models: `CLAUDE_MODEL_FAST` for understand/explain (`config.py`, `agent/llm.py`)
+- [x] Demo-mode answers labelled in the chat UI
+- [x] Rate limits shared across workers in Postgres (`web/ratelimit.py`, migration `002`)
+- [x] Hash-pinned `requirements.lock`, two-stage Dockerfile
+- [ ] Claude eval baseline (needs an Anthropic API key)
+- [ ] First CI run, Docker image build, deployment (needs a GitHub remote / Docker / a server)

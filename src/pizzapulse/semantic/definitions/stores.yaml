@@ -1,0 +1,35 @@
+# Ways managers refer to each store. Keyed by store_code (stable across reloads).
+# Short aliases (4 characters or fewer) only match as a whole word, never fuzzily.
+# The name itself is always an alias. Tests check codes and names against the database.
+
+stores:
+  HYD-BJH:
+    name: Banjara Hills
+    aliases: [banjara, banjara hill, banjarahills, bjh]
+  HYD-JBH:
+    name: Jubilee Hills
+    aliases: [jubilee, jubilee hill, jublee hills, jubili hills, jubileehills, jbh]
+  HYD-GCB:
+    name: Gachibowli
+    aliases: [gachibowli, gachi bowli, gachibouli, gachi, gcb]
+  HYD-HTC:
+    name: Hitech City
+    aliases: [hitech, hitec city, hitec, hi-tech city, hi tech city, hitechcity, htc]
+  HYD-MDP:
+    name: Madhapur
+    aliases: [madapur, maadhapur, mdp]
+  HYD-KKP:
+    name: Kukatpally
+    aliases: [kukatpalli, kukat pally, kphb, kkp]
+  HYD-SEC:
+    name: Secunderabad
+    aliases: [secunderabad, secundrabad, secbad, "sec'bad", sec bad, sec]
+  HYD-AMP:
+    name: Ameerpet
+    aliases: [ameerpeth, amirpet, amp]
+  HYD-DSN:
+    name: Dilsukhnagar
+    aliases: [dilsukh nagar, dilsuknagar, dsnr, dsn]
+  HYD-KKT:
+    name: Kokapet
+    aliases: [kokapeta, kkt]

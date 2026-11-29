@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 170">
+  <defs>
+    <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e9a656"/>
+      <stop offset="100%" stop-color="#b0631f"/>
+    </linearGradient>
+    <linearGradient id="cheese" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe48a"/>
+      <stop offset="100%" stop-color="#f3ac3d"/>
+    </linearGradient>
+    <radialGradient id="pep" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#e2553f"/>
+      <stop offset="100%" stop-color="#a1221a"/>
+    </radialGradient>
+  </defs>
+  <!-- crust arc -->
+  <path d="M8 22 Q80 -6 152 22 L146 36 Q80 10 14 36 Z" fill="url(#crust)"/>
+  <!-- slice body with cheese drips -->
+  <path d="M14 34 Q80 10 146 34 L84 160 Q80 167 76 160 Z" fill="url(#cheese)"/>
+  <path d="M40 92 q4 18 -2 26 q-6 -8 2 -26 Z" fill="#f7c24f"/>
+  <path d="M108 100 q5 14 -1 22 q-6 -7 1 -22 Z" fill="#f7c24f"/>
+  <g fill="#fff3c6" opacity=".55">
+    <ellipse cx="62" cy="48" rx="9" ry="5"/>
+    <ellipse cx="96" cy="96" rx="7" ry="4"/>
+  </g>
+  <!-- toppings -->
+  <g>
+    <circle cx="56" cy="64" r="12" fill="url(#pep)"/>
+    <circle cx="102" cy="58" r="11" fill="url(#pep)"/>
+    <circle cx="80" cy="104" r="10" fill="url(#pep)"/>
+    <circle cx="80" cy="138" r="6" fill="url(#pep)"/>
+  </g>
+  <g fill="#7d150f" opacity=".55">
+    <circle cx="52" cy="61" r="1.6"/><circle cx="60" cy="68" r="1.3"/>
+    <circle cx="99" cy="55" r="1.5"/><circle cx="106" cy="62" r="1.2"/>
+    <circle cx="77" cy="101" r="1.4"/>
+  </g>
+  <circle cx="84" cy="74" r="4.5" fill="#2a2a2a"/><circle cx="84" cy="74" r="1.8" fill="#6b5a3a"/>
+  <circle cx="64" cy="94" r="4" fill="#2a2a2a"/><circle cx="64" cy="94" r="1.6" fill="#6b5a3a"/>
+  <path d="M112 78 C118 82 118 90 112 94 C106 90 106 82 112 78 Z" fill="#3f8f3a"/>
+  <path d="M46 44 C52 46 54 52 50 56 C44 54 42 48 46 44 Z" fill="#3f8f3a"/>
+</svg>

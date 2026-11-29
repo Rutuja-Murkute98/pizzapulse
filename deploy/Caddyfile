@@ -1,0 +1,23 @@
+# Public HTTPS entry point. Caddy gets and renews a Let's Encrypt certificate for $DOMAIN
+# automatically (the DNS A record must point at this server, ports 80 and 443 open).
+# Set TRUST_PROXY_HOPS=1 and SESSION_COOKIE_SECURE=true in .env when using this.
+{$DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy web:8000 {
+		# LLM answers can take a while
+		transport http {
+			read_timeout 180s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

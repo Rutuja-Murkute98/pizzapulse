@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · PizzaPulse{% endblock %}
+{% block body %}
+<main class="auth">
+  <div class="auth-card single">
+    <section class="auth-form centered">
+      <img class="done-pizza" src="{{ url_for('static', filename='img/slice.svg') }}" alt="" width="110" height="110">
+      <h1 class="error-code">{{ code }}</h1>
+      <p class="lead">{{ message }}</p>
+      <a class="btn btn-primary btn-block" href="{{ url_for('pages.index') }}">Back to PizzaPulse</a>
+    </section>
+  </div>
+</main>
+{% endblock %}

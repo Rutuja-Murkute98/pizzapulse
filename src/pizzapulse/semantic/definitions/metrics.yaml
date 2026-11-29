@@ -1,0 +1,209 @@
+# Canonical metric definitions. The LLM is told to use these exact formulas.
+# Each metric is either:
+#   select/from/where  -> SELECT <select> FROM <from> WHERE <where>      (an aggregate expression)
+#   query              -> a full query with {start} / {end} placeholders (exclusive end date)
+# Every metric is validated and executed against the real database by the test suite.
+
+metrics:
+  revenue:
+    label: Revenue (net sales)
+    aliases: [revenue, sales, net sales, turnover, business, income, earnings, takings]
+    description: >-
+      Money from completed orders after discounts, excluding GST and delivery fees. This is the
+      default meaning of "sales" or "revenue".
+    unit: INR
+    select: SUM(o.items_subtotal - o.discount_amount)
+    from: orders o
+    where: o.status = 'completed'
+
+  gross_sales:
+    label: Gross sales
+    aliases: [gross sales, sales before discount, gross revenue]
+    description: Item value of completed orders before discounts, GST and delivery fees.
+    unit: INR
+    select: SUM(o.items_subtotal)
+    from: orders o
+    where: o.status = 'completed'
+
+  amount_collected:
+    label: Amount collected (incl. GST and delivery fees)
+    aliases: [amount collected, total collected, total billed, billing, including tax, including gst]
+    description: Everything customers paid for completed orders, including GST and delivery fees.
+    unit: INR
+    select: SUM(o.total_amount)
+    from: orders o
+    where: o.status = 'completed'
+
+  order_count:
+    label: Orders
+    aliases: [orders, number of orders, order count, order volume, how many orders]
+    description: Completed orders. Use placed_orders when the question is about all orders including cancelled ones.
+    unit: count
+    select: COUNT(*)
+    from: orders o
+    where: o.status = 'completed'
+
+  placed_orders:
+    label: Orders placed (incl. cancelled)
+    aliases: [orders placed, all orders, including cancelled]
+    description: Every order placed, completed or cancelled.
+    unit: count
+    select: COUNT(*)
+    from: orders o
+    where: "TRUE"
+
+  aov:
+    label: Average order value
+    aliases: [average order value, aov, average bill, basket size, average ticket, ticket size, average spend]
+    description: Revenue divided by completed orders.
+    unit: INR
+    select: ROUND(SUM(o.items_subtotal - o.discount_amount) / NULLIF(COUNT(*), 0), 2)
+    from: orders o
+    where: o.status = 'completed'
+
+  pizzas_sold:
+    label: Pizzas sold
+    aliases: [pizzas sold, pizzas, number of pizzas, pizza count, pizza volume]
+    description: Units of pizza (any size) in completed orders. Combos are not counted as pizzas.
+    unit: count
+    select: SUM(oi.quantity)
+    from: >-
+      order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+    where: o.status = 'completed' AND m.category = 'pizza'
+
+  items_sold:
+    label: Items sold
+    aliases: [items sold, units sold, quantity sold]
+    description: Units of all menu items in completed orders.
+    unit: count
+    select: SUM(oi.quantity)
+    from: order_items oi JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+    where: o.status = 'completed'
+
+  item_revenue:
+    label: Item revenue (before order discounts)
+    aliases: [item revenue, product revenue, sales by item, revenue by product]
+    description: >-
+      Line-item value of a product in completed orders. Order-level discounts are not split
+      across items, so this does not add up to revenue.
+    unit: INR
+    select: SUM(oi.line_total)
+    from: >-
+      order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+    where: o.status = 'completed'
+
+  cancellation_rate:
+    label: Cancellation rate
+    aliases: [cancellation rate, cancel rate, cancellations, percentage cancelled, cancelled orders, cancelled, canceled, cancelling]
+    description: Percentage of placed orders that were cancelled.
+    unit: percent
+    select: ROUND(100.0 * COUNT(*) FILTER (WHERE o.status = 'cancelled') / NULLIF(COUNT(*), 0), 2)
+    from: orders o
+    where: "TRUE"
+
+  avg_delivery_minutes:
+    label: Average delivery time
+    aliases: [delivery time, average delivery time, how long deliveries take, delivery speed, delivery minutes, slowest, fastest, slow deliveries, fast deliveries]
+    description: Minutes from order placed to delivered, for delivered orders.
+    unit: minutes
+    select: ROUND(AVG(EXTRACT(EPOCH FROM d.delivered_at - o.ordered_at) / 60), 1)
+    from: deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+    where: d.delivery_status = 'delivered'
+
+  late_delivery_rate:
+    label: Late delivery rate
+    aliases: [late deliveries, late delivery rate, delayed deliveries, deliveries late, late orders]
+    description: Percentage of delivered orders that took longer than the promised time (30 minutes).
+    unit: percent
+    select: >-
+      ROUND(100.0 * COUNT(*) FILTER (WHERE d.delivered_at - o.ordered_at >
+      MAKE_INTERVAL(mins => d.promised_minutes)) / NULLIF(COUNT(*), 0), 2)
+    from: deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+    where: d.delivery_status = 'delivered'
+
+  on_time_rate:
+    label: On-time delivery rate
+    aliases: [on time, on-time rate, on time deliveries, delivered on time]
+    description: Percentage of delivered orders that arrived within the promised time.
+    unit: percent
+    select: >-
+      ROUND(100.0 * COUNT(*) FILTER (WHERE d.delivered_at - o.ordered_at <=
+      MAKE_INTERVAL(mins => d.promised_minutes)) / NULLIF(COUNT(*), 0), 2)
+    from: deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+    where: d.delivery_status = 'delivered'
+
+  avg_rating:
+    label: Average delivery rating
+    aliases: [rating, ratings, average rating, customer rating, feedback score, stars]
+    description: Average 1-5 customer rating of delivered orders that were rated.
+    unit: rating
+    select: ROUND(AVG(d.customer_rating), 2)
+    from: deliveries d
+    where: d.customer_rating IS NOT NULL
+
+  discount_given:
+    label: Discounts given
+    aliases: [discount, discounts, discount given, promo cost, money off]
+    description: Total discount from promotions on completed orders.
+    unit: INR
+    select: SUM(o.discount_amount)
+    from: orders o
+    where: o.status = 'completed'
+
+  promo_order_share:
+    label: Orders using a promotion
+    aliases: [promo usage, promotion usage, orders with a promo, coupon usage, offer usage]
+    description: Percentage of completed orders that used a promotion.
+    unit: percent
+    select: ROUND(100.0 * COUNT(*) FILTER (WHERE o.promotion_id IS NOT NULL) / NULLIF(COUNT(*), 0), 2)
+    from: orders o
+    where: o.status = 'completed'
+
+  delivery_share:
+    label: Delivery share
+    aliases: [delivery share, share of delivery, percentage delivery, delivery mix]
+    description: Percentage of completed orders that were deliveries.
+    unit: percent
+    select: ROUND(100.0 * COUNT(*) FILTER (WHERE o.fulfilment_type = 'delivery') / NULLIF(COUNT(*), 0), 2)
+    from: orders o
+    where: o.status = 'completed'
+
+  unique_customers:
+    label: Unique customers
+    aliases: [customers, unique customers, number of customers, distinct customers, how many customers]
+    description: Distinct registered customers with a completed order. Guest orders have no customer.
+    unit: count
+    select: COUNT(DISTINCT o.customer_id)
+    from: orders o
+    where: o.status = 'completed' AND o.customer_id IS NOT NULL
+
+  new_customers:
+    label: New customers
+    aliases: [new customers, first-time customers, first time buyers, new buyers]
+    description: Customers whose first-ever completed order at these stores falls in the period.
+    unit: count
+    query: >-
+      SELECT COUNT(*) AS new_customers
+      FROM (SELECT o.customer_id, MIN(o.order_date_ist) AS first_order
+            FROM orders o
+            WHERE o.status = 'completed' AND o.customer_id IS NOT NULL
+            GROUP BY o.customer_id) f
+      WHERE f.first_order >= DATE '{start}' AND f.first_order < DATE '{end}'
+
+  repeat_customer_rate:
+    label: Repeat customer rate
+    aliases: [repeat customers, repeat rate, returning customers, loyal customers, customer retention]
+    description: Percentage of customers in the period who placed two or more completed orders in it.
+    unit: percent
+    query: >-
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE n >= 2) / NULLIF(COUNT(*), 0), 2)
+             AS repeat_customer_rate
+      FROM (SELECT o.customer_id, COUNT(*) AS n
+            FROM orders o
+            WHERE o.status = 'completed' AND o.customer_id IS NOT NULL
+              AND o.order_date_ist >= DATE '{start}' AND o.order_date_ist < DATE '{end}'
+            GROUP BY o.customer_id) c

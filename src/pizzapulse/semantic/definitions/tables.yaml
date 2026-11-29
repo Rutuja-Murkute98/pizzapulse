@@ -1,0 +1,135 @@
+# Business descriptions of the analytics tables, shown to the LLM when it writes SQL.
+# Must list exactly the tables in src/pizzapulse/db/allowlist.py (tests enforce this) and
+# exactly the real columns and types (integration test compares with information_schema).
+# Types: integer, bigint, smallint, text, date, boolean, numeric, timestamptz.
+
+tables:
+  stores:
+    description: One row per store (outlet) in Hyderabad. The manager only sees their own stores.
+    columns:
+      store_id: {type: integer, description: Primary key.}
+      store_code: {type: text, description: "Short code, e.g. HYD-BJH."}
+      store_name: {type: text, description: "Store name, e.g. Banjara Hills."}
+      locality: {type: text, description: Area of Hyderabad the store is in.}
+      city: {type: text, description: Always Hyderabad.}
+      store_format: {type: text, description: "dine_in (seating + takeaway + delivery), delivery_only (cloud kitchen) or express (takeaway kiosk)."}
+      seating_capacity: {type: integer, description: Number of seats; 0 if no dine-in.}
+      opened_on: {type: date, description: Date the store opened.}
+      closed_on: {type: date, description: Date the store closed; NULL if open.}
+
+  menu_items:
+    description: The chain-wide menu. A pizza appears once per size. Not store-specific.
+    columns:
+      menu_item_id: {type: integer, description: Primary key.}
+      item_code: {type: text, description: "Item code, e.g. PZ-FARM-M."}
+      product_name: {type: text, description: "Product name without size, e.g. Farmhouse Veg."}
+      category: {type: text, description: "pizza, side, beverage, dessert or combo."}
+      is_veg: {type: boolean, description: True for vegetarian items.}
+      size: {type: text, description: "regular, medium or large for pizzas; NULL for everything else."}
+      list_price: {type: numeric, description: "Current menu price in INR. The price actually charged is order_items.unit_price."}
+      launched_on: {type: date, description: Date the item was added to the menu.}
+      discontinued_on: {type: date, description: Last day the item was sold; NULL if still on sale.}
+
+  promotions:
+    description: Discount campaigns. store_id NULL means the promotion ran at every store.
+    columns:
+      promotion_id: {type: integer, description: Primary key.}
+      promo_code: {type: text, description: "Code customers enter, e.g. MONSOON20."}
+      promo_name: {type: text, description: Human-readable campaign name.}
+      store_id: {type: integer, description: Store the promotion is limited to; NULL = chain-wide.}
+      discount_type: {type: text, description: "percent, flat (INR off) or bogo (buy one get one pizza)."}
+      discount_value: {type: numeric, description: "Percent (0-100) or INR amount; 0 for bogo."}
+      min_order_value: {type: numeric, description: Minimum item subtotal in INR to use the promotion.}
+      starts_on: {type: date, description: First day of the campaign.}
+      ends_on: {type: date, description: Last day of the campaign (inclusive).}
+
+  special_days:
+    description: Festivals, public holidays and big sports events (Diwali, Sankranti, New Year's Eve, IPL final...).
+    columns:
+      special_day_id: {type: integer, description: Primary key.}
+      day: {type: date, description: The calendar date.}
+      name: {type: text, description: "Event name, e.g. Diwali."}
+      day_type: {type: text, description: "festival, public_holiday, sports_event or other."}
+
+  customers:
+    description: >-
+      Customer profiles without any personal details (no names, phones or addresses exist in
+      this table). Only customers who ordered at the manager's stores are visible.
+    columns:
+      customer_id: {type: bigint, description: Primary key; an anonymous number.}
+      signup_date: {type: date, description: Date the customer registered.}
+      home_locality: {type: text, description: Area the customer lives in (area name only).}
+      acquisition_channel: {type: text, description: "How they first signed up: app, website, phone, walk_in or aggregator."}
+      is_loyalty_member: {type: boolean, description: True if enrolled in the loyalty programme.}
+
+  staff:
+    description: Store employees, identified by staff_code only (no names).
+    columns:
+      staff_id: {type: integer, description: Primary key.}
+      staff_code: {type: text, description: "Code such as BJH-RDR-07 (store, role, number). Use this to refer to a person."}
+      store_id: {type: integer, description: Store they work at.}
+      staff_role: {type: text, description: "store_manager, assistant_manager, pizza_maker, cashier or delivery_rider."}
+      employment_type: {type: text, description: "full_time or part_time."}
+      hired_on: {type: date, description: First working day.}
+      left_on: {type: date, description: Last working day; NULL if still employed.}
+
+  orders:
+    description: >-
+      One row per order, completed or cancelled. The main fact table. For sales questions use
+      status = 'completed'. For dates use order_date_ist (already in IST).
+    columns:
+      order_id: {type: bigint, description: Primary key.}
+      store_id: {type: integer, description: Store that took the order.}
+      customer_id: {type: bigint, description: Customer; NULL for guest/walk-in orders without a profile.}
+      ordered_at: {type: timestamptz, description: Exact time the order was placed (timestamptz).}
+      order_date_ist: {type: date, description: Business date in IST. Use this for all date filters and grouping by day.}
+      order_hour_ist: {type: smallint, description: Hour of day in IST (11-23). Use for lunch/dinner and hourly questions.}
+      channel: {type: text, description: "How it was ordered: app, website, phone, walk_in or aggregator (Swiggy/Zomato)."}
+      fulfilment_type: {type: text, description: "delivery, takeaway or dine_in."}
+      status: {type: text, description: "completed or cancelled."}
+      cancel_reason: {type: text, description: "customer_cancelled, store_cancelled, payment_failed or delivery_failed; NULL if completed."}
+      payment_method: {type: text, description: "upi, card, cash or wallet."}
+      promotion_id: {type: integer, description: Promotion used; NULL if none.}
+      items_subtotal: {type: numeric, description: "Sum of the order's item line totals in INR, before discount, delivery fee and tax."}
+      discount_amount: {type: numeric, description: Discount from the promotion in INR (0 if none).}
+      delivery_fee: {type: numeric, description: Delivery charge in INR (0 for non-delivery or free delivery).}
+      tax_amount: {type: numeric, description: GST in INR.}
+      total_amount: {type: numeric, description: "What the customer paid: items_subtotal - discount_amount + delivery_fee + tax_amount."}
+
+  order_items:
+    description: Line items of each order. Join to orders on (order_id, store_id) and to menu_items on menu_item_id.
+    columns:
+      order_item_id: {type: bigint, description: Primary key.}
+      order_id: {type: bigint, description: The order.}
+      store_id: {type: integer, description: Same store as the order.}
+      menu_item_id: {type: integer, description: The item sold.}
+      quantity: {type: smallint, description: Units of this item in the order.}
+      unit_price: {type: numeric, description: "Price per unit actually charged, in INR."}
+      line_total: {type: numeric, description: quantity * unit_price.}
+
+  deliveries:
+    description: >-
+      One row per delivery order (orders.fulfilment_type = 'delivery'). Delivery time is
+      delivered_at - orders.ordered_at.
+    columns:
+      order_id: {type: bigint, description: Primary key and the order delivered.}
+      store_id: {type: integer, description: Same store as the order.}
+      rider_staff_id: {type: integer, description: The delivery rider (staff.staff_id); NULL if never dispatched.}
+      delivery_locality: {type: text, description: Destination area (area name only).}
+      distance_km: {type: numeric, description: Distance from store to customer in km.}
+      delivery_status: {type: text, description: "delivered, failed (dispatched but not delivered) or cancelled (never dispatched)."}
+      dispatched_at: {type: timestamptz, description: When the rider left the store.}
+      delivered_at: {type: timestamptz, description: When the order reached the customer; NULL unless delivered.}
+      promised_minutes: {type: smallint, description: Promised delivery time (30). Late = took longer than this.}
+      customer_rating: {type: smallint, description: Customer rating 1-5; NULL if not rated.}
+
+relationships:
+  - orders.store_id = stores.store_id
+  - orders.customer_id = customers.customer_id
+  - orders.promotion_id = promotions.promotion_id
+  - order_items (order_id, store_id) = orders (order_id, store_id)
+  - order_items.menu_item_id = menu_items.menu_item_id
+  - deliveries (order_id, store_id) = orders (order_id, store_id)
+  - deliveries.rider_staff_id = staff.staff_id
+  - staff.store_id = stores.store_id
+  - promotions.store_id = stores.store_id

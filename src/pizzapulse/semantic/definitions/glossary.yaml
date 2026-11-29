@@ -1,0 +1,42 @@
+# Business vocabulary -> SQL meaning, plus general rules for writing queries on this data.
+
+rules:
+  - Use order_date_ist for every date filter and for grouping by day/week/month; it is already in IST.
+  - Date ranges are given as [start, end) - use order_date_ist >= DATE 'start' AND order_date_ist < DATE 'end'.
+  - Sales, revenue, orders and items count completed orders only (status = 'completed') unless the question is about cancellations or "all orders".
+  - The database already restricts every query to the manager's own stores. Only add a store_id filter when the question names a specific store (its store_id is given to you).
+  - Join order_items and deliveries to orders on BOTH order_id and store_id.
+  - Use the metric formulas exactly as defined; do not invent other definitions.
+  - Round money to 2 decimals and percentages to 2 decimals; compute percentages as 100.0 * part / NULLIF(whole, 0).
+  - For "top" / "best" / "most" questions use ORDER BY ... DESC with a LIMIT (default 10).
+  - Name every output column clearly (e.g. AS revenue, AS pizzas_sold, AS store_name).
+  - Refer to staff by staff_code and to customers by customer_id; personal details are not available.
+  - Write a single read-only SELECT (CTEs allowed). Never modify data.
+
+terms:
+  lunch: order_hour_ist BETWEEN 12 AND 14   (12:00-14:59 IST)
+  dinner: order_hour_ist BETWEEN 19 AND 22   (19:00-22:59 IST)
+  late night: order_hour_ist >= 22
+  evening: order_hour_ist BETWEEN 17 AND 22
+  peak hours: the hours with the most orders (compute them; lunch and dinner are typical)
+  weekend: EXTRACT(ISODOW FROM order_date_ist) IN (6, 7)   (Saturday, Sunday)
+  weekday: EXTRACT(ISODOW FROM order_date_ist) BETWEEN 1 AND 5
+  veg / vegetarian: menu_items.is_veg = TRUE
+  non-veg / chicken: menu_items.is_veg = FALSE
+  Swiggy / Zomato / food apps / aggregator: orders.channel = 'aggregator'
+  online orders: orders.channel IN ('app', 'website', 'aggregator')
+  walk-in / counter: orders.channel = 'walk_in'
+  phone orders / call-in: orders.channel = 'phone'
+  dine-in: orders.fulfilment_type = 'dine_in'
+  takeaway / pickup / carry-out: orders.fulfilment_type = 'takeaway'
+  delivery orders: orders.fulfilment_type = 'delivery'
+  cash on delivery / COD: orders.payment_method = 'cash' AND orders.fulfilment_type = 'delivery'
+  failed deliveries: deliveries.delivery_status = 'failed'
+  riders / delivery boys: staff.staff_role = 'delivery_rider' (deliveries.rider_staff_id)
+  combos / meals: menu_items.category = 'combo'
+  sides: menu_items.category = 'side'
+  drinks / beverages: menu_items.category = 'beverage'
+  desserts: menu_items.category = 'dessert'
+  small pizza: menu_items.size = 'regular'
+  loyalty members: customers.is_loyalty_member = TRUE
+  festival / holiday / match day: analytics.special_days (join on order_date_ist = special_days.day)

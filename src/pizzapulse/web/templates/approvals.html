@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Approvals · PizzaPulse{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page-content">
+  <div class="panel">
+    <h1>Sign-up requests</h1>
+    <p class="muted">Check each person and the stores they should see. Ticked stores are what they
+      asked for; change them if needed before approving.</p>
+
+    {% if not pending %}
+      <div class="empty-state">
+        <img src="{{ url_for('static', filename='img/pizza.svg') }}" alt="" width="90" height="90">
+        <p>No requests waiting. New sign-ups will appear here.</p>
+      </div>
+    {% endif %}
+
+    {% for req in pending %}
+    <form method="post" action="{{ url_for('admin.decide', manager_id=req.manager.manager_id) }}"
+          class="request-card">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="request-head">
+        <div>
+          <strong>{{ req.manager.display_name }}</strong>
+          <span class="muted">@{{ req.manager.username }}</span>
+        </div>
+        <span class="muted request-date">requested {{ req.created_at.strftime('%d %b %Y, %H:%M') }}</span>
+      </div>
+      <div class="store-grid">
+        {% for s in stores %}
+        <label class="store-option">
+          <input type="checkbox" name="stores" value="{{ s.store_id }}"
+                 {% if s.store_id in req.requested_store_ids %}checked{% endif %}>
+          <span>{{ s.store_name }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="request-actions">
+        <button type="submit" name="action" value="reject" class="btn btn-ghost btn-danger">Reject</button>
+        <button type="submit" name="action" value="approve" class="btn btn-primary">Approve</button>
+      </div>
+    </form>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

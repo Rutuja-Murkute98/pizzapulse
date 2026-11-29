@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Request sent · PizzaPulse{% endblock %}
+{% block body %}
+<main class="auth">
+  <div class="auth-card single">
+    <section class="auth-form centered">
+      <img class="done-pizza" src="{{ url_for('static', filename='img/pizza.svg') }}" alt="" width="120" height="120">
+      <h1>Thanks, {{ display_name }}!</h1>
+      <p class="lead">Your account request has been sent. An admin will check it and give you access
+        to your store(s). You can sign in once it's approved.</p>
+      <a class="btn btn-primary btn-block" href="{{ url_for('auth.login') }}">Back to sign in</a>
+    </section>
+  </div>
+</main>
+{% endblock %}

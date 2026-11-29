@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Create an account · PizzaPulse{% endblock %}
+{% macro field_error(name) -%}
+  {% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+{% block body %}
+<main class="auth">
+  <div class="auth-card {{ 'still' if errors }}" id="auth-card">
+    {% include "_auth_visual.html" %}
+    <section class="auth-form">
+      <h1>Create an account</h1>
+      <p class="lead">An admin checks every new account before it can see store data.</p>
+
+      {% if errors.get('form') %}<div class="alert" role="alert">{{ errors['form'] }}</div>{% endif %}
+
+      <form method="post" action="{{ url_for('auth.signup_submit') }}" id="auth-form" novalidate>
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+
+        <label class="field-label" for="display_name">Your name</label>
+        <input class="field" id="display_name" name="display_name" type="text" required maxlength="60"
+               autocomplete="name" value="{{ values.get('display_name', '') }}"
+               {% if errors.get('display_name') %}aria-invalid="true" aria-describedby="display_name-error"{% endif %}>
+        {{ field_error('display_name') }}
+
+        <label class="field-label" for="username">Username</label>
+        <input class="field" id="username" name="username" type="text" required maxlength="30"
+               autocomplete="username" value="{{ values.get('username', '') }}"
+               {% if errors.get('username') %}aria-invalid="true" aria-describedby="username-error"{% endif %}>
+        <p class="field-hint">3–30 characters: letters, numbers, dot, dash or underscore.</p>
+        {{ field_error('username') }}
+
+        <label class="field-label" for="password">Password</label>
+        <input class="field" id="password" name="password" type="password" required minlength="10" maxlength="128"
+               autocomplete="new-password"
+               {% if errors.get('password') %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+        <p class="field-hint">At least 10 characters, and not your username.</p>
+        {{ field_error('password') }}
+
+        <label class="field-label" for="confirm">Confirm password</label>
+        <input class="field" id="confirm" name="confirm" type="password" required autocomplete="new-password"
+               {% if errors.get('confirm') %}aria-invalid="true" aria-describedby="confirm-error"{% endif %}>
+        {{ field_error('confirm') }}
+
+        <fieldset class="store-picker" {% if errors.get('stores') %}aria-describedby="stores-error"{% endif %}>
+          <legend>Which store(s) do you manage?</legend>
+          <div class="store-grid">
+            {% for s in stores %}
+            <label class="store-option">
+              <input type="checkbox" name="stores" value="{{ s.store_id }}"
+                     {% if s.store_id in values.get('selected', []) %}checked{% endif %}>
+              <span>{{ s.store_name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {{ field_error('stores') }}
+
+        <button type="submit" class="btn btn-primary btn-block">Request account</button>
+      </form>
+      <p class="auth-switch">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+    </section>
+  </div>
+</main>
+{% endblock %}

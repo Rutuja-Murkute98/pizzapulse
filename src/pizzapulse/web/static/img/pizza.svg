@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="crust" cx="50%" cy="45%" r="55%">
+      <stop offset="78%" stop-color="#f4bd6a"/>
+      <stop offset="92%" stop-color="#d98c3a"/>
+      <stop offset="100%" stop-color="#a95b1c"/>
+    </radialGradient>
+    <radialGradient id="cheese" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#fff2c2"/>
+      <stop offset="55%" stop-color="#ffd76a"/>
+      <stop offset="100%" stop-color="#f2a93b"/>
+    </radialGradient>
+    <radialGradient id="pep" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#e2553f"/>
+      <stop offset="100%" stop-color="#a1221a"/>
+    </radialGradient>
+    <g id="pepperoni">
+      <circle r="12" fill="url(#pep)"/>
+      <circle cx="-4" cy="-3" r="1.6" fill="#7d150f" opacity=".6"/>
+      <circle cx="3" cy="4" r="1.3" fill="#7d150f" opacity=".6"/>
+      <circle cx="5" cy="-5" r="1.1" fill="#7d150f" opacity=".5"/>
+      <ellipse cx="-3" cy="-5" rx="4" ry="2" fill="#fff" opacity=".18"/>
+    </g>
+    <g id="olive">
+      <circle r="5" fill="#2a2a2a"/>
+      <circle r="2" fill="#6b5a3a"/>
+    </g>
+    <g id="basil">
+      <path d="M0 -9 C7 -5 7 5 0 9 C-7 5 -7 -5 0 -9 Z" fill="#3f8f3a"/>
+      <path d="M0 -8 L0 8" stroke="#2b6a29" stroke-width="1"/>
+    </g>
+    <g id="pepper">
+      <path d="M-8 -2 Q0 -8 8 -2 Q0 -4 -8 -2 Z" fill="#43a047"/>
+    </g>
+  </defs>
+
+  <!-- crust and sauce -->
+  <circle cx="100" cy="100" r="97" fill="url(#crust)"/>
+  <circle cx="100" cy="100" r="85" fill="#c63a26"/>
+  <!-- melted cheese with bubbles -->
+  <path d="M100 18 C140 16 182 52 183 98 C185 140 150 183 102 183 C55 185 18 150 17 102 C15 55 55 20 100 18 Z" fill="url(#cheese)"/>
+  <g fill="#fff6d2" opacity=".55">
+    <ellipse cx="70" cy="62" rx="10" ry="6"/>
+    <ellipse cx="132" cy="140" rx="12" ry="7"/>
+    <ellipse cx="146" cy="72" rx="7" ry="4"/>
+    <ellipse cx="58" cy="132" rx="8" ry="5"/>
+  </g>
+  <g fill="#e89a2c" opacity=".45">
+    <circle cx="95" cy="48" r="3"/>
+    <circle cx="160" cy="110" r="3.5"/>
+    <circle cx="40" cy="96" r="3"/>
+    <circle cx="108" cy="160" r="3"/>
+  </g>
+
+  <!-- toppings -->
+  <use href="#pepperoni" x="72" y="48"/>
+  <use href="#pepperoni" x="130" y="54"/>
+  <use href="#pepperoni" x="155" y="96"/>
+  <use href="#pepperoni" x="46" y="98"/>
+  <use href="#pepperoni" x="100" y="100"/>
+  <use href="#pepperoni" x="78" y="148"/>
+  <use href="#pepperoni" x="134" y="146"/>
+  <use href="#olive" x="104" y="64"/>
+  <use href="#olive" x="64" y="122"/>
+  <use href="#olive" x="146" y="124"/>
+  <use href="#olive" x="118" y="172"/>
+  <use href="#basil" x="90" y="78" transform="rotate(30 90 78)"/>
+  <use href="#basil" x="124" y="118" transform="rotate(-40 124 118)"/>
+  <use href="#basil" x="60" y="72" transform="rotate(80 60 72)"/>
+  <use href="#pepper" x="112" y="38"/>
+  <use href="#pepper" x="164" y="132" transform="rotate(60 164 132)"/>
+  <use href="#pepper" x="40" y="140" transform="rotate(-30 40 140)"/>
+
+  <!-- slice cuts -->
+  <g stroke="#f7d27a" stroke-width="2" opacity=".55" stroke-linecap="round">
+    <line x1="100" y1="16" x2="100" y2="184"/>
+    <line x1="16" y1="100" x2="184" y2="100"/>
+    <line x1="41" y1="41" x2="159" y2="159"/>
+    <line x1="159" y1="41" x2="41" y2="159"/>
+  </g>
+</svg>

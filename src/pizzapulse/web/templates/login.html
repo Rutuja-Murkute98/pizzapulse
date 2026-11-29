@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Sign in · PizzaPulse{% endblock %}
+{% block body %}
+<main class="auth">
+  <div class="auth-card {{ 'still' if error }}" id="auth-card">
+    {% include "_auth_visual.html" %}
+    <section class="auth-form">
+      <h1>Welcome back</h1>
+      <p class="lead">Sign in to ask about your stores.</p>
+
+      {% include "_flashes.html" %}
+      {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+
+      <form method="post" action="{{ url_for('auth.login_submit') }}" id="auth-form" autocomplete="on">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="field-label" for="username">Username</label>
+        <input class="field" id="username" name="username" type="text" required maxlength="100"
+               autocomplete="username" value="{{ username or '' }}" autofocus>
+        <label class="field-label" for="password">Password</label>
+        <input class="field" id="password" name="password" type="password" required
+               autocomplete="current-password">
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      </form>
+      <p class="auth-switch">New here? <a href="{{ url_for('auth.signup') }}">Create an account</a></p>
+    </section>
+  </div>
+</main>
+{% endblock %}

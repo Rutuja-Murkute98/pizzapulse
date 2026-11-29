@@ -1,0 +1,597 @@
+# Execution-accuracy eval set.
+#
+# The grader runs `sql` (the reference) and the agent's SQL under the same store scope and
+# compares the results (column names and order don't matter; values do). See evals/grading.py.
+#
+# All dates are fixed relative to `now` below (Monday 16 Nov 2026, before opening time):
+#   yesterday = 15 Nov · last week / last 7 days = 9-15 Nov · last weekend = 14-15 Nov
+#   this month = 1-16 Nov · last month = October · last 30 days = 17 Oct - 15 Nov
+#   last 4 weeks = 19 Oct - 15 Nov · this year = 1 Jan - 16 Nov · on Friday = 13 Nov
+#
+# Fields: id, question, tags (first tag = category), scope (store ids; default below),
+# stores / dates (the mentions as written; used only by the oracle run), sql (reference),
+# match: rows (default, any order) | ordered (same order) | prefix (agent's first rows must
+# equal the reference rows in order - for "which X is highest" / "top N" questions).
+# The reference SQL is never shown to the model under test.
+
+now: "2026-11-16T09:00:00+05:30"
+default_scope: [1, 2, 3, 4, 5, 10]   # area.west: Banjara, Jubilee, Gachibowli, Hitech, Madhapur, Kokapet
+
+cases:
+  # ------------------------------------------------------------------ sales
+  - id: sales_last_week
+    question: What was our total revenue last week?
+    tags: [sales]
+    dates: [last week]
+    sql: >-
+      SELECT SUM(items_subtotal - discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+
+  - id: sales_october_aov
+    question: What was the average order value in October?
+    tags: [sales]
+    dates: [October]
+    sql: >-
+      SELECT ROUND(SUM(items_subtotal - discount_amount) / COUNT(*), 2) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+
+  - id: sales_by_store_last_month
+    question: Show revenue by store for last month.
+    tags: [sales, by_store]
+    dates: [last month]
+    sql: >-
+      SELECT s.store_name, SUM(o.items_subtotal - o.discount_amount)
+      FROM orders o JOIN stores s USING (store_id)
+      WHERE o.status = 'completed' AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+      GROUP BY s.store_name
+
+  - id: sales_store_ranking_this_year
+    question: Rank my stores by revenue this year, highest first.
+    tags: [sales, by_store, ranking]
+    dates: [this year]
+    match: ordered
+    sql: >-
+      SELECT s.store_name, SUM(o.items_subtotal - o.discount_amount) AS revenue
+      FROM orders o JOIN stores s USING (store_id)
+      WHERE o.status = 'completed' AND o.order_date_ist >= '2026-01-01' AND o.order_date_ist < '2026-11-17'
+      GROUP BY s.store_name ORDER BY revenue DESC
+
+  - id: sales_two_stores_last_week
+    question: Compare Banjara Hills and Jubilee Hills revenue last week.
+    tags: [sales, comparison]
+    stores: [Banjara Hills, Jubilee Hills]
+    dates: [last week]
+    sql: >-
+      SELECT s.store_name, SUM(o.items_subtotal - o.discount_amount)
+      FROM orders o JOIN stores s USING (store_id)
+      WHERE o.status = 'completed' AND o.store_id IN (1, 2)
+        AND o.order_date_ist >= '2026-11-09' AND o.order_date_ist < '2026-11-16'
+      GROUP BY s.store_name
+
+  - id: sales_gross_last_month
+    question: What were gross sales last month, before any discounts?
+    tags: [sales]
+    dates: [last month]
+    sql: >-
+      SELECT SUM(items_subtotal) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+
+  - id: sales_collected_incl_gst
+    question: How much did customers pay in total last week, including GST and delivery fees?
+    tags: [sales]
+    dates: [last week]
+    sql: >-
+      SELECT SUM(total_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+
+  - id: sales_since_october
+    question: What is our revenue since 1 October?
+    tags: [sales]
+    dates: [since 1 October]
+    sql: >-
+      SELECT SUM(items_subtotal - discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-17'
+
+  - id: sales_new_years_eve
+    question: What was revenue on New Year's Eve?
+    tags: [sales, special_day]
+    dates: [New Year's Eve]
+    sql: >-
+      SELECT SUM(items_subtotal - discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist = '2025-12-31'
+
+  - id: sales_ipl_final
+    question: How much revenue did we make on the day of the IPL final?
+    tags: [sales, special_day]
+    dates: [IPL final]
+    sql: >-
+      SELECT SUM(items_subtotal - discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist = '2026-05-31'
+
+  - id: sales_best_day_last_week
+    question: Which day last week had the highest revenue?
+    tags: [sales, ranking]
+    dates: [last week]
+    match: prefix
+    sql: >-
+      SELECT order_date_ist, SUM(items_subtotal - discount_amount) AS revenue FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+      GROUP BY order_date_ist ORDER BY revenue DESC LIMIT 1
+
+  - id: sales_weekend_vs_weekday_total
+    question: What was total revenue on weekends versus weekdays last month?
+    tags: [sales, comparison, time]
+    dates: [last month]
+    sql: >-
+      SELECT CASE WHEN EXTRACT(ISODOW FROM order_date_ist) IN (6, 7) THEN 'weekend' ELSE 'weekday' END,
+             SUM(items_subtotal - discount_amount)
+      FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+      GROUP BY 1
+
+  - id: sales_aov_by_fulfilment
+    question: What's the average order value for delivery, takeaway and dine-in over the last 30 days?
+    tags: [sales, by_fulfilment]
+    dates: [last 30 days]
+    sql: >-
+      SELECT fulfilment_type, ROUND(SUM(items_subtotal - discount_amount) / COUNT(*), 2) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-17' AND order_date_ist < '2026-11-16'
+      GROUP BY fulfilment_type
+
+  # ----------------------------------------------------------------- trends
+  - id: trend_daily_last_7_days
+    question: Give me daily revenue for the last 7 days.
+    tags: [trend, sales]
+    dates: [last 7 days]
+    sql: >-
+      SELECT order_date_ist, SUM(items_subtotal - discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+      GROUP BY order_date_ist
+
+  - id: trend_monthly_orders
+    question: How many orders did we get each month this year?
+    tags: [trend, orders]
+    dates: [this year]
+    sql: >-
+      SELECT DATE_TRUNC('month', order_date_ist)::date, COUNT(*) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-01-01' AND order_date_ist < '2026-11-17'
+      GROUP BY 1
+
+  - id: trend_weekly_revenue
+    question: Show weekly revenue for the last 4 weeks.
+    tags: [trend, sales]
+    dates: [last 4 weeks]
+    sql: >-
+      SELECT DATE_TRUNC('week', order_date_ist)::date, SUM(items_subtotal - discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-19' AND order_date_ist < '2026-11-16'
+      GROUP BY 1
+
+  - id: trend_avg_orders_per_day_october
+    question: On average, how many orders did we get per day in October?
+    tags: [trend, orders]
+    dates: [October]
+    sql: >-
+      SELECT ROUND(COUNT(*)::numeric / 31, 1) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+
+  # ----------------------------------------------------------------- orders
+  - id: orders_yesterday
+    question: How many orders did we get yesterday?
+    tags: [orders]
+    dates: [yesterday]
+    sql: >-
+      SELECT COUNT(*) FROM orders
+      WHERE status = 'completed' AND order_date_ist = '2026-11-15'
+
+  - id: orders_friday
+    question: How many orders did we have on Friday?
+    tags: [orders]
+    dates: [Friday]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND order_date_ist = '2026-11-13'
+
+  - id: orders_first_week_nov
+    question: How many orders did we get between 1 Nov and 7 Nov?
+    tags: [orders]
+    dates: [between 1 Nov and 7 Nov]
+    sql: >-
+      SELECT COUNT(*) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-01' AND order_date_ist < '2026-11-08'
+
+  - id: orders_diwali
+    question: How many orders did we get on Diwali?
+    tags: [orders, special_day]
+    dates: [Diwali]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND order_date_ist = '2026-11-08'
+
+  - id: orders_store_most_last_week
+    question: Which store had the most orders last week?
+    tags: [orders, by_store, ranking]
+    dates: [last week]
+    match: prefix
+    sql: >-
+      SELECT s.store_name, COUNT(*) AS n FROM orders o JOIN stores s USING (store_id)
+      WHERE o.status = 'completed' AND o.order_date_ist >= '2026-11-09' AND o.order_date_ist < '2026-11-16'
+      GROUP BY s.store_name ORDER BY n DESC LIMIT 1
+
+  - id: orders_by_channel_this_month
+    question: Break down this month's orders by channel.
+    tags: [orders, by_channel]
+    dates: [this month]
+    sql: >-
+      SELECT channel, COUNT(*) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-01' AND order_date_ist < '2026-11-17'
+      GROUP BY channel
+
+  - id: orders_app_october
+    question: How many orders came through the app in October?
+    tags: [orders, by_channel]
+    dates: [October]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND channel = 'app'
+        AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+
+  - id: orders_aggregator_madhapur_yesterday
+    question: How many Swiggy or Zomato orders did Madhapur get yesterday?
+    tags: [orders, by_channel, store_filter]
+    stores: [Madhapur]
+    dates: [yesterday]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND channel = 'aggregator'
+        AND store_id = 5 AND order_date_ist = '2026-11-15'
+
+  - id: orders_dine_in_banjara_weekend
+    question: How many dine-in orders did Banjara Hills have last weekend?
+    tags: [orders, by_fulfilment, store_filter]
+    stores: [Banjara Hills]
+    dates: [last weekend]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND fulfilment_type = 'dine_in'
+        AND store_id = 1 AND order_date_ist >= '2026-11-14' AND order_date_ist < '2026-11-16'
+
+  - id: orders_cash_last_week
+    question: How many orders were paid in cash last week?
+    tags: [orders, payment]
+    dates: [last week]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND payment_method = 'cash'
+        AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+
+  - id: orders_kokapet_june
+    question: How many orders did Kokapet get in June?
+    tags: [orders, store_filter]
+    stores: [Kokapet]
+    dates: [June]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND store_id = 10
+        AND order_date_ist >= '2026-06-01' AND order_date_ist < '2026-07-01'
+
+  - id: orders_busiest_hour_last_week
+    question: Which hour of the day had the most orders last week?
+    tags: [orders, time, ranking]
+    dates: [last week]
+    match: prefix
+    sql: >-
+      SELECT order_hour_ist, COUNT(*) AS n FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+      GROUP BY order_hour_ist ORDER BY n DESC LIMIT 1
+
+  - id: orders_lunch_vs_dinner_yesterday
+    question: How many lunch orders and how many dinner orders did we have yesterday?
+    tags: [orders, time, comparison]
+    dates: [yesterday]
+    sql: >-
+      SELECT CASE WHEN order_hour_ist BETWEEN 12 AND 14 THEN 'lunch' ELSE 'dinner' END, COUNT(*)
+      FROM orders WHERE status = 'completed' AND order_date_ist = '2026-11-15'
+        AND (order_hour_ist BETWEEN 12 AND 14 OR order_hour_ist BETWEEN 19 AND 22)
+      GROUP BY 1
+
+  - id: orders_items_per_order_yesterday
+    question: On average, how many items were in each order yesterday?
+    tags: [orders, items]
+    dates: [yesterday]
+    sql: >-
+      SELECT ROUND(SUM(oi.quantity)::numeric / COUNT(DISTINCT o.order_id), 2)
+      FROM orders o JOIN order_items oi ON oi.order_id = o.order_id AND oi.store_id = o.store_id
+      WHERE o.status = 'completed' AND o.order_date_ist = '2026-11-15'
+
+  # --------------------------------------------------------- cancellations
+  - id: cancel_rate_last_month
+    question: What was our cancellation rate last month?
+    tags: [cancellations]
+    dates: [last month]
+    sql: >-
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE status = 'cancelled') / COUNT(*), 2) FROM orders
+      WHERE order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+
+  - id: cancel_top_reason
+    question: What's the most common reason for cancellations in the last 30 days?
+    tags: [cancellations, ranking]
+    dates: [last 30 days]
+    match: prefix
+    sql: >-
+      SELECT cancel_reason, COUNT(*) AS n FROM orders
+      WHERE status = 'cancelled' AND order_date_ist >= '2026-10-17' AND order_date_ist < '2026-11-16'
+      GROUP BY cancel_reason ORDER BY n DESC LIMIT 1
+
+  - id: cancel_count_yesterday
+    question: How many orders were cancelled yesterday?
+    tags: [cancellations]
+    dates: [yesterday]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'cancelled' AND order_date_ist = '2026-11-15'
+
+  # ------------------------------------------------------------ menu items
+  - id: items_pizzas_gachibowli_yesterday
+    question: How many pizzas did Gachibowli sell yesterday?
+    tags: [items, store_filter]
+    stores: [Gachibowli]
+    dates: [yesterday]
+    sql: >-
+      SELECT SUM(oi.quantity) FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'pizza' AND o.store_id = 3
+        AND o.order_date_ist = '2026-11-15'
+
+  - id: items_top5_pizzas_this_month
+    question: What are the top 5 pizzas by units sold this month?
+    tags: [items, ranking]
+    dates: [this month]
+    match: ordered
+    sql: >-
+      SELECT m.product_name, SUM(oi.quantity) AS units FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'pizza'
+        AND o.order_date_ist >= '2026-11-01' AND o.order_date_ist < '2026-11-17'
+      GROUP BY m.product_name ORDER BY units DESC LIMIT 5
+
+  - id: items_large_pizzas_last_month
+    question: How many large pizzas did we sell last month?
+    tags: [items]
+    dates: [last month]
+    sql: >-
+      SELECT SUM(oi.quantity) FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'pizza' AND m.size = 'large'
+        AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+
+  - id: items_nonveg_share_last_week
+    question: What percentage of the pizzas we sold last week were non-veg?
+    tags: [items, share]
+    dates: [last week]
+    sql: >-
+      SELECT ROUND(100.0 * SUM(oi.quantity) FILTER (WHERE NOT m.is_veg) / SUM(oi.quantity), 2)
+      FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'pizza'
+        AND o.order_date_ist >= '2026-11-09' AND o.order_date_ist < '2026-11-16'
+
+  - id: items_by_size_this_month
+    question: How many pizzas of each size have we sold this month?
+    tags: [items]
+    dates: [this month]
+    sql: >-
+      SELECT m.size, SUM(oi.quantity) FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'pizza'
+        AND o.order_date_ist >= '2026-11-01' AND o.order_date_ist < '2026-11-17'
+      GROUP BY m.size
+
+  - id: items_chicken65_october
+    question: How many Hyderabadi Chicken 65 pizzas did we sell in October?
+    tags: [items]
+    dates: [October]
+    sql: >-
+      SELECT SUM(oi.quantity) FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.product_name = 'Hyderabadi Chicken 65'
+        AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+
+  - id: items_beverages_last_week
+    question: How many drinks did we sell last week?
+    tags: [items]
+    dates: [last week]
+    sql: >-
+      SELECT SUM(oi.quantity) FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'beverage'
+        AND o.order_date_ist >= '2026-11-09' AND o.order_date_ist < '2026-11-16'
+
+  - id: items_combo_revenue_this_month
+    question: How much revenue have combos brought in this month?
+    tags: [items, sales]
+    dates: [this month]
+    sql: >-
+      SELECT SUM(oi.line_total) FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id AND o.store_id = oi.store_id
+      JOIN menu_items m ON m.menu_item_id = oi.menu_item_id
+      WHERE o.status = 'completed' AND m.category = 'combo'
+        AND o.order_date_ist >= '2026-11-01' AND o.order_date_ist < '2026-11-17'
+
+  # --------------------------------------------------------------- delivery
+  - id: delivery_avg_time_yesterday
+    question: What was the average delivery time yesterday?
+    tags: [delivery]
+    dates: [yesterday]
+    sql: >-
+      SELECT ROUND(AVG(EXTRACT(EPOCH FROM d.delivered_at - o.ordered_at) / 60), 1)
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE d.delivery_status = 'delivered' AND o.order_date_ist = '2026-11-15'
+
+  - id: delivery_late_share_last_week
+    question: What share of deliveries were late last week?
+    tags: [delivery, share]
+    dates: [last week]
+    sql: >-
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE d.delivered_at - o.ordered_at
+                    > MAKE_INTERVAL(mins => d.promised_minutes)) / COUNT(*), 2)
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE d.delivery_status = 'delivered'
+        AND o.order_date_ist >= '2026-11-09' AND o.order_date_ist < '2026-11-16'
+
+  - id: delivery_fastest_store_october
+    question: Which store had the fastest average delivery time in October?
+    tags: [delivery, by_store, ranking]
+    dates: [October]
+    match: prefix
+    sql: >-
+      SELECT s.store_name, AVG(EXTRACT(EPOCH FROM d.delivered_at - o.ordered_at) / 60) AS mins
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      JOIN stores s ON s.store_id = d.store_id
+      WHERE d.delivery_status = 'delivered'
+        AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+      GROUP BY s.store_name ORDER BY mins LIMIT 1
+
+  - id: delivery_failed_last_month
+    question: How many deliveries failed last month?
+    tags: [delivery]
+    dates: [last month]
+    sql: >-
+      SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE d.delivery_status = 'failed' AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+
+  - id: delivery_avg_distance_this_month
+    question: What's the average delivery distance this month?
+    tags: [delivery]
+    dates: [this month]
+    sql: >-
+      SELECT ROUND(AVG(d.distance_km), 2)
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE o.status = 'completed' AND o.order_date_ist >= '2026-11-01' AND o.order_date_ist < '2026-11-17'
+
+  - id: delivery_share_jubilee_last_month
+    question: What percentage of Jubilee Hills orders were deliveries last month?
+    tags: [delivery, share, store_filter]
+    stores: [Jubilee Hills]
+    dates: [last month]
+    sql: >-
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE fulfilment_type = 'delivery') / COUNT(*), 2)
+      FROM orders WHERE status = 'completed' AND store_id = 2
+        AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+
+  - id: delivery_top_areas_hitech
+    question: What were the top 3 delivery areas for Hitech City last month?
+    tags: [delivery, ranking, store_filter]
+    stores: [Hitech City]
+    dates: [last month]
+    match: ordered
+    sql: >-
+      SELECT d.delivery_locality, COUNT(*) AS n
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE o.status = 'completed' AND d.store_id = 4
+        AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+      GROUP BY d.delivery_locality ORDER BY n DESC LIMIT 3
+
+  - id: delivery_avg_rating_this_month
+    question: What's our average delivery rating this month?
+    tags: [delivery]
+    dates: [this month]
+    sql: >-
+      SELECT ROUND(AVG(d.customer_rating), 2)
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE d.customer_rating IS NOT NULL
+        AND o.order_date_ist >= '2026-11-01' AND o.order_date_ist < '2026-11-17'
+
+  - id: delivery_time_by_hour_last_week
+    question: Show the average delivery time for each hour of the day last week.
+    tags: [delivery, time]
+    dates: [last week]
+    sql: >-
+      SELECT o.order_hour_ist, ROUND(AVG(EXTRACT(EPOCH FROM d.delivered_at - o.ordered_at) / 60), 1)
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      WHERE d.delivery_status = 'delivered'
+        AND o.order_date_ist >= '2026-11-09' AND o.order_date_ist < '2026-11-16'
+      GROUP BY o.order_hour_ist
+
+  # --------------------------------------------------------------- staff
+  - id: staff_top_riders_last_month
+    question: Who were the top 5 riders by number of deliveries last month?
+    tags: [staff, ranking]
+    dates: [last month]
+    match: ordered
+    sql: >-
+      SELECT st.staff_code, COUNT(*) AS n
+      FROM deliveries d JOIN orders o ON o.order_id = d.order_id AND o.store_id = d.store_id
+      JOIN staff st ON st.staff_id = d.rider_staff_id
+      WHERE d.delivery_status = 'delivered'
+        AND o.order_date_ist >= '2026-10-01' AND o.order_date_ist < '2026-11-01'
+      GROUP BY st.staff_code ORDER BY n DESC, st.staff_code LIMIT 5
+
+  - id: staff_active_riders
+    question: How many delivery riders do we currently employ?
+    tags: [staff]
+    sql: >-
+      SELECT COUNT(*) FROM staff WHERE staff_role = 'delivery_rider' AND left_on IS NULL
+
+  # ------------------------------------------------------------ customers
+  - id: customers_new_october
+    question: How many new customers did we get in October?
+    tags: [customers]
+    dates: [October]
+    sql: >-
+      SELECT COUNT(*) FROM (
+        SELECT customer_id, MIN(order_date_ist) AS first_order FROM orders
+        WHERE status = 'completed' AND customer_id IS NOT NULL GROUP BY customer_id) f
+      WHERE first_order >= '2026-10-01' AND first_order < '2026-11-01'
+
+  - id: customers_unique_last_week
+    question: How many different customers ordered from us last week?
+    tags: [customers]
+    dates: [last week]
+    sql: >-
+      SELECT COUNT(DISTINCT customer_id) FROM orders
+      WHERE status = 'completed' AND customer_id IS NOT NULL
+        AND order_date_ist >= '2026-11-09' AND order_date_ist < '2026-11-16'
+
+  - id: customers_repeat_rate_october
+    question: What share of customers ordered more than once in October?
+    tags: [customers, share]
+    dates: [October]
+    sql: >-
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE n >= 2) / COUNT(*), 2) FROM (
+        SELECT customer_id, COUNT(*) AS n FROM orders
+        WHERE status = 'completed' AND customer_id IS NOT NULL
+          AND order_date_ist >= '2026-10-01' AND order_date_ist < '2026-11-01'
+        GROUP BY customer_id) c
+
+  # ----------------------------------------------------------- promotions
+  - id: promo_discount_last_30_days
+    question: How much discount did we give in the last 30 days?
+    tags: [promotions]
+    dates: [last 30 days]
+    sql: >-
+      SELECT SUM(discount_amount) FROM orders
+      WHERE status = 'completed' AND order_date_ist >= '2026-10-17' AND order_date_ist < '2026-11-16'
+
+  - id: promo_orders_this_month
+    question: How many orders used a promo code this month?
+    tags: [promotions]
+    dates: [this month]
+    sql: >-
+      SELECT COUNT(*) FROM orders WHERE status = 'completed' AND promotion_id IS NOT NULL
+        AND order_date_ist >= '2026-11-01' AND order_date_ist < '2026-11-17'
+
+  - id: promo_most_used_this_year
+    question: Which promotion was used the most this year?
+    tags: [promotions, ranking]
+    dates: [this year]
+    match: prefix
+    sql: >-
+      SELECT p.promo_code, COUNT(*) AS n FROM orders o JOIN promotions p USING (promotion_id)
+      WHERE o.status = 'completed' AND o.order_date_ist >= '2026-01-01' AND o.order_date_ist < '2026-11-17'
+      GROUP BY p.promo_code ORDER BY n DESC LIMIT 1
+
+  - id: promo_monsoon_orders
+    question: How many orders used the MONSOON20 promotion?
+    tags: [promotions]
+    sql: >-
+      SELECT COUNT(*) FROM orders o JOIN promotions p USING (promotion_id)
+      WHERE o.status = 'completed' AND p.promo_code = 'MONSOON20'

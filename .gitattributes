@@ -1,0 +1,8 @@
+# Files that run inside Linux containers must keep LF line endings, even on Windows checkouts.
+*.sh            text eol=lf
+*.sql           text eol=lf
+Dockerfile      text eol=lf
+docker-compose.yml text eol=lf
+.dockerignore   text eol=lf
+deploy/Caddyfile text eol=lf
+gunicorn.conf.py text eol=lf

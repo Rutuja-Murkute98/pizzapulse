@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}PizzaPulse{% endblock %}
+{% block body_class %}photo-bg{% endblock %}
+{% block scene %}{% endblock %}
+{% block body %}
+<main class="chat-stage">
+  <section class="chat-shell" aria-label="PizzaPulse chat">
+    <header class="chat-header">
+      <div class="bot-avatar">
+        <img src="{{ url_for('static', filename='img/photos/float-1.jpg') }}" alt="" width="38" height="38">
+      </div>
+      <div class="chat-title">
+        <strong>Pizza<span class="pulse">Pulse</span>{% if demo_mode %}
+          <span class="demo-pill" title="No AI model is connected: answers reuse built-in example queries, run on your real data.">Demo mode</span>{% endif %}</strong>
+        <span title="{{ store_names | join(', ') }}">{{ store_names | join(' · ') or 'No stores yet' }}</span>
+      </div>
+      <button type="button" id="new-chat" class="icon-btn" title="New chat" aria-label="New chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+      <details class="menu">
+        <summary class="icon-btn" title="Account" aria-label="Account menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>
+          </svg>
+        </summary>
+        <div class="menu-panel">
+          <div class="who">
+            <strong>{{ manager.display_name }}</strong>
+            <span>@{{ manager.username }}</span>
+          </div>
+          <a class="menu-item" href="{{ url_for('auth.change_password') }}">Change password</a>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="menu-item danger">Sign out</button>
+          </form>
+        </div>
+      </details>
+    </header>
+
+    {% include "_flashes.html" %}
+
+    <div id="messages" class="messages" aria-live="polite"
+         data-avatar="{{ url_for('static', filename='img/photos/float-1.jpg') }}">
+      <div class="empty" id="empty">
+        <img class="empty-pizza" src="{{ url_for('static', filename='img/photos/float-2.jpg') }}" alt="" width="170" height="170">
+        <div class="examples">
+          {% for q in examples %}
+          <button type="button" class="chip" data-question="{{ q }}">{{ q }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <form id="ask-form" class="composer">
+      <label for="question" class="visually-hidden">Your question</label>
+      <textarea id="question" name="question" rows="1" maxlength="1000"
+                placeholder="Ask about sales, orders, pizzas, deliveries…" required></textarea>
+      <button type="submit" class="send-btn" id="ask-button" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h13M13 6l6 6-6 6"/>
+        </svg>
+      </button>
+    </form>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}

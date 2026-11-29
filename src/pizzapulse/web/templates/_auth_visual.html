@@ -1,0 +1,19 @@
+{# Left panel of the sign-in / sign-up cards: a real pizza photo (drawn artwork if the photo is missing). #}
+<aside class="auth-visual {{ 'has-photo' if hero_photo }}" aria-hidden="true">
+  {% if hero_photo %}
+  <img class="hero-photo" src="{{ url_for('static', filename='img/photos/hero.jpg') }}" alt="">
+  {% endif %}
+  <div class="brand">
+    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="40" height="40">
+    <span>Pizza<span class="pulse">Pulse</span></span>
+  </div>
+  {% if not hero_photo %}
+  <img class="hero-pizza" src="{{ url_for('static', filename='img/pizza.svg') }}" alt="">
+  <img class="hero-slice" src="{{ url_for('static', filename='img/slice.svg') }}" alt="">
+  {% endif %}
+  <div>
+    <p class="hero-badge">Hot &amp; fresh</p>
+    <p class="hero-title">Your store's numbers,<br><span>served hot.</span></p>
+    <p class="hero-sub">Sales, orders, pizzas and deliveries — just ask.</p>
+  </div>
+</aside>

@@ -1,0 +1,101 @@
+# PizzaPulse: Postgres + web app, plus an on-demand data seeding job and an optional HTTPS proxy.
+#
+#   docker compose up -d --build                     # database + app on http://127.0.0.1:8000
+#   docker compose --profile seed run --rm seed      # generate + load data, create demo accounts
+#   docker compose --profile proxy up -d             # Caddy with automatic HTTPS for $DOMAIN
+#
+# All settings and secrets come from .env (see .env.example and docs/deployment.md).
+name: pizzapulse
+
+x-app-image: &app-image
+  build: .
+  image: pizzapulse:latest
+  env_file: .env
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # used once by db/init/02-roles.sh when the volume is first created
+      DB_APP_USER: ${DB_APP_USER:?set DB_APP_USER in .env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD in .env}
+      DB_READONLY_USER: ${DB_READONLY_USER:?set DB_READONLY_USER in .env}
+      DB_READONLY_PASSWORD: ${DB_READONLY_PASSWORD:?set DB_READONLY_PASSWORD in .env}
+      SQL_STATEMENT_TIMEOUT_MS: ${SQL_STATEMENT_TIMEOUT_MS:-5000}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs only on first start with an empty volume, in file-name order.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/init/02-roles.sh:/docker-entrypoint-initdb.d/02-roles.sh:ro
+      - ./db/roles.sql:/opt/pizzapulse/roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    shm_size: 256mb
+    # No ports: the database is reachable only from the other containers.
+
+  web:
+    <<: *app-image
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-8}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"   # local only; the proxy serves the public side
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+
+  seed:
+    <<: *app-image
+    profiles: ["seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    command:
+      - sh
+      - -c
+      - >-
+        python -m data.generate --out /tmp/generated &&
+        python -m data.load --dir /tmp/generated --replace &&
+        python -m data.seed_managers &&
+        python -m data.sanity --integrity-only
+
+  proxy:
+    image: caddy:2-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

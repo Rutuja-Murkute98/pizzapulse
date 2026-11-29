@@ -1,0 +1,123 @@
+# 🍕 PizzaPulse
+
+A Text-to-SQL chatbot for Domino's store managers. Ask questions in plain English —
+*"How many pizzas were ordered in Banjara Hills last week?"* — and PizzaPulse writes
+the SQL, runs it safely on a read-only PostgreSQL database, and explains the answer
+in simple language.
+
+## Stack
+PostgreSQL · Flask (API + web UI) · LangGraph · Claude API · Docker
+
+## How it works
+1. Manager asks a question in the web UI.
+2. A LangGraph agent turns it into SQL using a semantic layer (schema descriptions, metric definitions, examples).
+3. The SQL is validated (SELECT-only, limits, store scope) and executed with a read-only role.
+4. Claude explains the result in plain English — no customer PII is ever sent to the LLM.
+
+## Project structure
+```
+pizzapulse/
+├── src/      # application code
+├── data/     # synthetic data generation
+├── db/       # schema, roles, seeds
+├── tests/    # pytest tests
+├── evals/    # accuracy & safety evals
+└── docs/     # architecture & decisions
+```
+
+## Setup
+
+```bash
+cp .env.example .env          # fill in your values
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+```
+
+1. Create the schema and roles: [`db/README.md`](db/README.md)
+2. Generate, load and check the data: [`data/README.md`](data/README.md)
+3. Create the demo manager accounts (password = `DEMO_MANAGER_PASSWORD` in `.env`):
+
+```bash
+python -m data.seed_managers
+```
+
+4. Start the web app and open http://127.0.0.1:5000:
+
+```bash
+python run.py
+```
+
+| Demo account | Sees |
+|---|---|
+| `banjara.manager` | Banjara Hills |
+| `gachibowli.manager` | Gachibowli |
+| `area.west` | Banjara Hills, Jubilee Hills, Gachibowli, Hitech City, Madhapur, Kokapet |
+| `area.east` | Kukatpally, Secunderabad, Ameerpet, Dilsukhnagar |
+| `admin` | no store data; approves sign-ups at `/admin/approvals` |
+
+**Accounts.** Anyone can request an account at `/signup` (name, username, password, the stores they manage). The account stays *pending* and sees no data until an admin approves it on the Approvals page, where they can also adjust which stores it gets. Signed-in users can change their password from the top bar. Passwords are stored only as salted hashes.
+
+**AI vs demo mode.** With `LLM_MODE=claude` (and `ANTHROPIC_API_KEY` set) questions are answered by
+Claude. SQL is written by `CLAUDE_MODEL`; the lighter understand/explain steps use
+`CLAUDE_MODEL_FAST` when it is set. With `LLM_MODE=demo` no API calls are made: each question reuses the closest built-in
+example query, run for real on your data. The chat header shows a "Demo mode" label, each such
+answer carries a "Demo answer" badge, and the API response carries `demo_mode: true`.
+
+5. Run the tests and checks (CI runs the same on every push: `.github/workflows/ci.yml`):
+
+```bash
+pytest --cov
+```
+
+```bash
+ruff check . && black --check . && mypy
+```
+
+Install the git hooks once so these run on every commit:
+
+```bash
+pre-commit install
+```
+
+Integration tests run when the `TEST_*_DATABASE_URL` variables are set; otherwise they are skipped.
+
+| Variable | Points at | Notes |
+|---|---|---|
+| `TEST_READONLY_DATABASE_URL` | the loaded database, as `pizzapulse_readonly` | read-only checks |
+| `TEST_APP_DATABASE_URL` | the loaded database, as `pizzapulse_app` | account tests (clean up after themselves) |
+| `TEST_DATABASE_URL` | the loaded database, as the owner | removes the account tests' `it_*` users |
+| `TEST_SCRATCH_DATABASE_URL` | a **separate, empty** database with only `db/schema.sql` applied | data-load tests **wipe it** |
+
+The data-load tests refuse to run if `TEST_SCRATCH_DATABASE_URL` is the app's database (from
+`POSTGRES_*`), any other `TEST_*` database, or any database with user accounts in it, because
+reloading data deletes every account's store access. Create the scratch database once:
+
+```bash
+createdb pizzapulse_scratch && psql -d pizzapulse_scratch -f db/schema.sql
+```
+
+## Run with Docker
+
+The image installs dependencies from `requirements.lock` (every package pinned and hash-checked).
+After changing `requirements.txt`, regenerate it with the command at the top of the `Dockerfile`.
+
+```bash
+cp .env.example .env          # set passwords, FLASK_SECRET_KEY, ANTHROPIC_API_KEY
+docker compose up -d --build
+docker compose --profile seed run --rm seed
+```
+
+The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
+[`docs/deployment.md`](docs/deployment.md).
+
+## Evaluation
+
+```bash
+python -m evals.run --llm claude --reps 2 --save-report
+```
+
+See [`evals/README.md`](evals/README.md) and the baseline in
+[`evals/reports/BASELINE.md`](evals/reports/BASELINE.md).
+
+## Status
+See [`plan.md`](plan.md) for progress and [`CLAUDE.md`](CLAUDE.md) for project rules.
