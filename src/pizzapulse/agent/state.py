@@ -53,6 +53,8 @@ class AgentResponse:
     chart: Chart | None = None
     error_code: str | None = None
     usage: list[LLMUsage] = field(default_factory=list)
+    # The question as the agent understood it (follow-ups made self-contained); "" if unknown.
+    standalone_question: str = ""
 
 
 class AgentState(TypedDict, total=False):

@@ -24,6 +24,7 @@ data/*.csv
 data/*.parquet
 data/generated/
 evals/results/
+evals/cases/candidates/
 
 # Docker / DB
 pgdata/

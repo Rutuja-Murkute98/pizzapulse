@@ -1,4 +1,4 @@
-"""Admin pages: approve or reject sign-up requests (admins never see store data)."""
+"""Admin pages: sign-up requests and learned examples (admins never see store data)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import logging
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 
+from pizzapulse.db import SQLValidationError, validate_sql
 from pizzapulse.web.context import admin_required, current_manager, services
 from pizzapulse.web.forms import MAX_STORES, parse_store_ids
 from pizzapulse.web.security import csrf_token, csrf_valid
@@ -65,3 +66,69 @@ def decide(manager_id: int) -> ResponseReturnValue:
         )
         flash("Request approved." if action == "approve" else "Request rejected.")
     return redirect(url_for("admin.approvals"))
+
+
+# ----------------------------------------------------------------------- learned examples
+EXAMPLE_TABS = ("pending", "approved", "rejected", "retired")
+# action -> (new status, statuses it may come from)
+EXAMPLE_ACTIONS = {
+    "approve": ("approved", ("pending", "rejected", "retired")),
+    "reject": ("rejected", ("pending",)),
+    "retire": ("retired", ("approved",)),
+}
+
+
+@bp.get("/admin/examples")
+@admin_required
+def examples() -> ResponseReturnValue:
+    """Examples learned from liked answers, by status (pending first)."""
+    learning = services().learning
+    tab = request.args.get("status", "pending")
+    if tab not in EXAMPLE_TABS:
+        tab = "pending"
+    return render_template(
+        "examples.html",
+        csrf=csrf_token(),
+        manager=current_manager(),
+        tab=tab,
+        tabs=EXAMPLE_TABS,
+        items=learning.examples(tab) if learning is not None else [],
+        available=learning is not None,
+    )
+
+
+@bp.post("/admin/examples/<int:example_id>")
+@admin_required
+def decide_example(example_id: int) -> ResponseReturnValue:
+    """Approve, reject or retire one learned example."""
+    admin = current_manager()
+    assert admin is not None
+    back = redirect(url_for("admin.examples", status=request.form.get("tab", "pending")))
+    if not csrf_valid(request.form.get("csrf")):
+        flash("Your session expired. Please try again.", "error")
+        return back
+    learning = services().learning
+    action = request.form.get("action", "")
+    if learning is None or action not in EXAMPLE_ACTIONS:
+        flash("Unknown action.", "error")
+        return back
+    example = learning.get_example(example_id)
+    if example is None:
+        flash("That example no longer exists.", "error")
+        return back
+    if action == "approve":
+        # Approved examples are shown to the SQL writer: they must pass the same safety checks.
+        try:
+            validate_sql(example.sql, max_rows=10000)
+        except SQLValidationError as exc:
+            flash(f"Can't approve: the SQL fails the safety check ({exc.reason}).", "error")
+            return back
+    status, from_statuses = EXAMPLE_ACTIONS[action]
+    if not learning.set_example_status(
+        example_id, status, admin.manager_id, from_statuses=from_statuses
+    ):
+        flash("That example was already handled.", "error")
+        return back
+    logger.info("learned example %s: %s by admin %s", example_id, status, admin.manager_id)
+    flash(f"Example {status}.")
+    return back

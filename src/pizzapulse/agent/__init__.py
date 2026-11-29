@@ -15,15 +15,22 @@ from pizzapulse.agent.nodes import AgentDeps
 from pizzapulse.agent.state import AgentResponse, Turn
 from pizzapulse.config import Settings
 from pizzapulse.db import SafeExecutor
-from pizzapulse.semantic import load_catalog
+from pizzapulse.semantic import Catalog, ExampleSelector, load_catalog
 
 
-def build_agent_deps(settings: Settings, pool: ConnectionPool) -> AgentDeps:
+def build_agent_deps(
+    settings: Settings,
+    pool: ConnectionPool,
+    *,
+    catalog: Catalog | None = None,
+    examples: ExampleSelector | None = None,
+) -> AgentDeps:
     """Production dependencies: Claude (or the demo stand-in), the read-only pool, the catalog.
 
+    ``examples`` picks few-shot examples (the web app passes the learned-example selector).
     The eval runner uses this too, so it measures exactly what ships.
     """
-    catalog = load_catalog()
+    catalog = catalog or load_catalog()
     llm: LLMClient = DemoLLM(catalog) if settings.llm.mode == "demo" else ClaudeClient(settings.llm)
     executor = SafeExecutor(
         pool,
@@ -39,12 +46,19 @@ def build_agent_deps(settings: Settings, pool: ConnectionPool) -> AgentDeps:
         max_repairs=settings.safety.agent_max_retries,
         explain_row_limit=settings.llm.explain_row_limit,
         timezone=settings.timezone,
+        examples=examples,
     )
 
 
-def create_agent(settings: Settings, pool: ConnectionPool) -> PizzaPulseAgent:
+def create_agent(
+    settings: Settings,
+    pool: ConnectionPool,
+    *,
+    catalog: Catalog | None = None,
+    examples: ExampleSelector | None = None,
+) -> PizzaPulseAgent:
     """The production agent."""
-    return PizzaPulseAgent(build_agent_deps(settings, pool))
+    return PizzaPulseAgent(build_agent_deps(settings, pool, catalog=catalog, examples=examples))
 
 
 __all__ = [

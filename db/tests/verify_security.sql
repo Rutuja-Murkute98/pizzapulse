@@ -216,6 +216,30 @@ END $$;
 
 DO $$
 BEGIN
+    PERFORM 1 FROM app.learned_examples;
+    RAISE EXCEPTION 'FAIL readonly can read app.learned_examples';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot read app.learned_examples';
+END $$;
+
+DO $$
+BEGIN
+    PERFORM 1 FROM app.answer_feedback;
+    RAISE EXCEPTION 'FAIL readonly can read app.answer_feedback';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot read app.answer_feedback';
+END $$;
+
+DO $$
+BEGIN
+    PERFORM 1 FROM app.example_embeddings;
+    RAISE EXCEPTION 'FAIL readonly can read app.example_embeddings';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot read app.example_embeddings';
+END $$;
+
+DO $$
+BEGIN
     INSERT INTO analytics.special_days (day, name, day_type) VALUES ('2024-01-01', 'x', 'other');
     RAISE EXCEPTION 'FAIL readonly can INSERT';
 EXCEPTION WHEN insufficient_privilege THEN
@@ -393,6 +417,27 @@ BEGIN
     RAISE EXCEPTION 'FAIL app role can UPDATE app.rate_limit_events';
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'PASS app role cannot rewrite rate-limit history';
+END $$;
+
+DO $$
+DECLARE d double precision;
+BEGIN
+    INSERT INTO app.example_embeddings (content_hash, model, embedding)
+    VALUES ('verify-a', 'verify', '[1,0,0]'), ('verify-b', 'verify', '[0,1,0]');
+    SELECT embedding OPERATOR(app.<=>) '[1,0,0]'::app.vector INTO d FROM app.example_embeddings
+    WHERE content_hash = 'verify-b' AND model = 'verify';
+    IF d IS NULL OR abs(d - 1) > 1e-6 THEN
+        RAISE EXCEPTION 'FAIL app role pgvector distance: got %', d;
+    END IF;
+    RAISE NOTICE 'PASS app role can store embeddings and rank by cosine distance';
+END $$;
+
+DO $$
+BEGIN
+    UPDATE app.learned_examples SET sql = 'SELECT 1';
+    RAISE EXCEPTION 'FAIL app role can rewrite learned example SQL';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS app role cannot rewrite learned example SQL (only its status)';
 END $$;
 
 RESET ROLE;

@@ -83,3 +83,13 @@ Work on one phase at a time. Tick boxes as you go, and get approval before start
 - [x] Hash-pinned `requirements.lock`, two-stage Dockerfile
 - [ ] Claude eval baseline (needs an Anthropic API key)
 - [ ] First CI run, Docker image build, deployment (needs a GitHub remote / Docker / a server)
+
+## Phase 12 — Learning from feedback (Tier 2, phase 1)
+- [x] 👍 / 👎 + note on every answer (`POST /api/feedback`, `app.answer_feedback`)
+- [x] Liked answers proposed as examples; admin review at `/admin/examples` (approve re-validates SQL)
+- [x] Hybrid example retrieval: keyword + Voyage embeddings in pgvector, merged with RRF; keyword fallback
+- [x] Turns keep the standalone question and assumptions (migration `003`)
+- [x] `python -m evals.feedback_export`: 👎 answers as candidate eval cases
+- [x] ADR-0010
+- [ ] Voyage key configured and retrieval quality measured with the Claude evals
+

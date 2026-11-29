@@ -146,7 +146,48 @@
       card.appendChild(renderTable(data.columns, data.rows, data.truncated));
     }
     if (data.sql) card.appendChild(renderSql(data.sql));
+    if (data.turn_id && data.status === "answered") card.appendChild(renderFeedback(data.turn_id));
     scrollDown();
+  }
+
+  // Thumbs up proposes the question + SQL as an example (an admin reviews it); thumbs down
+  // (with an optional note) becomes an evaluation case.
+  function renderFeedback(turnId) {
+    const box = make("div", "feedback");
+    const label = make("span", "feedback-label", "Was this right?");
+    const up = make("button", "btn btn-ghost btn-small feedback-btn", "👍 Yes");
+    const down = make("button", "btn btn-ghost btn-small feedback-btn", "👎 No");
+    up.type = down.type = "button";
+    up.setAttribute("aria-label", "Yes, this answer was right");
+    down.setAttribute("aria-label", "No, this answer was wrong");
+    box.append(label, up, down);
+
+    async function send(rating, comment) {
+      up.disabled = down.disabled = true;
+      try {
+        const res = await post("/api/feedback", { turn_id: turnId, rating, comment: comment || null });
+        box.replaceChildren(make("span", "feedback-label", res.ok
+          ? (rating === 1 ? "Thanks! This helps PizzaPulse learn." : "Thanks, we'll look into it.")
+          : "Couldn't save your feedback. Please try again later."));
+      } catch (_) {
+        up.disabled = down.disabled = false;
+      }
+    }
+
+    up.addEventListener("click", () => send(1));
+    down.addEventListener("click", () => {
+      const note = make("textarea", "feedback-note");
+      note.rows = 2;
+      note.maxLength = 500;
+      note.placeholder = "What was wrong? (optional)";
+      note.setAttribute("aria-label", "What was wrong with this answer");
+      const submit = make("button", "btn btn-primary btn-small", "Send");
+      submit.type = "button";
+      submit.addEventListener("click", () => send(-1, note.value.trim()));
+      box.replaceChildren(note, submit);
+      note.focus();
+    });
+    return box;
   }
 
   function renderError(card, message) {

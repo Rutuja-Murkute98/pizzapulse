@@ -5,6 +5,10 @@
     <span>Pizza<span class="pulse">Pulse</span></span>
   </a>
   <div class="topbar-info">{{ manager.display_name }} · Admin</div>
+  <nav class="topbar-actions" aria-label="Admin">
+    <a class="btn btn-ghost btn-small" href="{{ url_for('admin.approvals') }}">Sign-ups</a>
+    <a class="btn btn-ghost btn-small" href="{{ url_for('admin.examples') }}">Examples</a>
+  </nav>
   <nav class="topbar-actions" aria-label="Account">
     <a class="btn btn-ghost btn-small" href="{{ url_for('auth.change_password') }}">Change password</a>
     <form method="post" action="{{ url_for('auth.logout') }}">

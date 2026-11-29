@@ -110,6 +110,20 @@ docker compose --profile seed run --rm seed
 The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
 [`docs/deployment.md`](docs/deployment.md).
 
+## Learning from feedback
+
+Managers can mark each answer 👍 or 👎. A 👍 proposes the question and its SQL as a new
+few-shot example; an admin reviews it at `/admin/examples`, and approved examples are used for
+similar questions from then on. With `EMBEDDINGS_PROVIDER=voyage` (and `VOYAGE_API_KEY`),
+examples are matched by meaning (Voyage embeddings in pgvector) as well as by keywords.
+👎 answers can be exported as candidate eval cases:
+
+```bash
+python -m evals.feedback_export --days 30
+```
+
+See [ADR-0010](docs/adr/0010-learned-examples-and-embeddings.md).
+
 ## Evaluation
 
 ```bash

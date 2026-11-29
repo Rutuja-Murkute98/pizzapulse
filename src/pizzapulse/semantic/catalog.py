@@ -80,6 +80,8 @@ class Example:
     sql: str
     tags: tuple[str, ...]
     context: str = ""
+    # False for examples learned from users' questions: their text is escaped in prompts.
+    trusted: bool = True
 
 
 @dataclass(frozen=True)

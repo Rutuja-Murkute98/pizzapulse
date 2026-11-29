@@ -39,6 +39,14 @@ All questions use a fixed clock, `now` = Mon 16 Nov 2026 09:00 IST, so "last wee
 Questions are worded differently from the few-shot examples (a test checks there's no overlap),
 and the reference SQL is never shown to the model.
 
+## Cases from user feedback
+
+`python -m evals.feedback_export [--days 30] [--out file.yaml]` writes thumbs-down answers
+(question, the agent's SQL, the manager's note, the store scope) to
+`cases/candidates/feedback-YYYYMMDD.yaml` (git-ignored: it holds real managers' questions).
+The runner does not load it. For each case worth keeping, write a reference `sql`, restate
+relative dates for the fixed eval clock, and move it into `cases/accuracy.yaml`.
+
 ## Running
 
 ```bash

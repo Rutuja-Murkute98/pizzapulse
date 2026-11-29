@@ -56,6 +56,12 @@ def _route_from(allowed: tuple[str, ...]) -> Any:
     return route
 
 
+def _standalone(final: AgentState) -> str:
+    understanding = final.get("understanding")
+    text = understanding.standalone_question.strip() if understanding is not None else ""
+    return text or final.get("question", "")
+
+
 class PizzaPulseAgent:
     """Answers one question at a time for one manager's store scope."""
 
@@ -101,6 +107,7 @@ class PizzaPulseAgent:
             chart=final.get("chart"),
             error_code=final.get("error_code"),
             usage=list(final.get("usage", [])),
+            standalone_question=_standalone(final),
         )
         logger.info(
             "request %s: status=%s attempts=%s llm_calls=%d",

@@ -100,6 +100,11 @@ GRANT UPDATE (last_login_at, password_hash, password_changed_at, approval_status
 GRANT INSERT, DELETE ON app.manager_stores, app.access_requests TO :"app_user";
 GRANT SELECT, INSERT ON app.chat_turns TO :"app_user";
 GRANT SELECT, INSERT, DELETE ON app.rate_limit_events TO :"app_user";
+GRANT SELECT, INSERT ON app.answer_feedback TO :"app_user";
+GRANT UPDATE (rating, comment, updated_at) ON app.answer_feedback TO :"app_user";
+GRANT SELECT, INSERT ON app.learned_examples TO :"app_user";
+GRANT UPDATE (status, decided_by, decided_at) ON app.learned_examples TO :"app_user";
+GRANT SELECT, INSERT ON app.example_embeddings TO :"app_user";
 
 -- Row-level rules on app.managers for the app role (the owner bypasses them for seeding):
 -- self sign-up can only create PENDING, NON-ADMIN accounts.
