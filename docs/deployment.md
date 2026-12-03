@@ -116,6 +116,17 @@ Schedule the backup command with cron and copy dumps off the server.
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app_user="$DB_APP_USER" -v app_password="NEW" -v readonly_user="$DB_READONLY_USER" -v readonly_password="NEW2" -f -' < db/roles.sql
 ```
 
+### Nightly summary refresh
+`data.load` fills the summary tables. On a server with live orders, rebuild the last few
+complete days every night (as the owner role), e.g. with cron on the host:
+
+```bash
+docker compose run --rm seed python -m data.refresh_rollups --days 3
+```
+
+Questions about today always use the `orders` table, so a missed night only makes older
+questions a little slower, never wrong.
+
 ### Streaming through a proxy
 The chat page streams progress from `POST /api/chat/stream` (server-sent events). The bundled
 Caddyfile already skips compression for that path and flushes immediately. Behind another

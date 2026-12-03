@@ -11,10 +11,10 @@ from psycopg_pool import ConnectionPool
 from pizzapulse.agent.demo_llm import DemoLLM
 from pizzapulse.agent.graph import PROGRESS_LABELS, PizzaPulseAgent, Progress, build_graph
 from pizzapulse.agent.llm import ClaudeClient, LLMClient, LLMRequest, LLMResponse, LLMUsage
-from pizzapulse.agent.nodes import AgentDeps
+from pizzapulse.agent.nodes import AgentDeps, Executor
 from pizzapulse.agent.state import AgentResponse, Turn
 from pizzapulse.config import Settings
-from pizzapulse.db import SafeExecutor
+from pizzapulse.db import CachingExecutor, SafeExecutor
 from pizzapulse.semantic import Catalog, ExampleSelector, load_catalog
 
 
@@ -24,19 +24,27 @@ def build_agent_deps(
     *,
     catalog: Catalog | None = None,
     examples: ExampleSelector | None = None,
+    result_cache: bool = True,
 ) -> AgentDeps:
     """Production dependencies: Claude (or the demo stand-in), the read-only pool, the catalog.
 
     ``examples`` picks few-shot examples (the web app passes the learned-example selector).
-    The eval runner uses this too, so it measures exactly what ships.
+    The eval runner uses this too (with ``result_cache=False`` so repeated runs measure the
+    database, not the cache), so it measures what ships.
     """
     catalog = catalog or load_catalog()
     llm: LLMClient = DemoLLM(catalog) if settings.llm.mode == "demo" else ClaudeClient(settings.llm)
-    executor = SafeExecutor(
+    executor: Executor = SafeExecutor(
         pool,
         max_rows=settings.safety.max_rows,
         statement_timeout_ms=settings.safety.statement_timeout_ms,
     )
+    if result_cache and settings.safety.result_cache_ttl_s > 0:
+        executor = CachingExecutor(
+            executor,
+            ttl_s=settings.safety.result_cache_ttl_s,
+            max_entries=settings.safety.result_cache_entries,
+        )
     return AgentDeps(
         llm=llm,
         executor=executor,

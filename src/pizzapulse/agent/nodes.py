@@ -67,6 +67,7 @@ MAX_QUESTION_LENGTH = 1000
 DEFAULT_PERIOD = "last 30 days"
 _STORES_SQL = "SELECT store_id, store_code, store_name FROM stores ORDER BY store_id"
 _SPECIAL_DAYS_SQL = "SELECT name, day FROM special_days ORDER BY day"
+_SUMMARY_SQL = "SELECT max(order_date_ist) AS summary_through FROM daily_store_sales"
 
 
 class Executor(Protocol):
@@ -151,6 +152,7 @@ class AgentNodes:
             state.get("store_filter", []),
             state.get("date_ranges", []),
             state["default_range"],
+            state.get("summary_through"),
         )
 
     def _after_draft(self, state: AgentState, draft: SqlDraft) -> dict[str, Any]:
@@ -165,7 +167,7 @@ class AgentNodes:
 
     # -------------------------------------------------------------------- nodes
     def load_context(self, state: AgentState) -> dict[str, Any]:
-        """Scrub the question, load the manager's visible stores and the special-day calendar."""
+        """Scrub the question; load visible stores, special days and summary-table coverage."""
         question, _ = redact_text(state.get("question", "").strip())
         if not question:
             return {"question": question, "route": "refuse", "error_code": "empty_question"}
@@ -181,6 +183,7 @@ class AgentNodes:
             logger.error("could not load context: %s", exc.safe_message)
             return {"question": question, "route": "fail", "error_code": "internal"}
         special: dict[str, list] = {}
+        summary_through = self._summary_through(state)
         for name, day in days.rows:
             special.setdefault(name, []).append(day)
         visible = [VisibleStore(int(i), str(c), str(n)) for i, c, n in stores.rows]
@@ -190,9 +193,19 @@ class AgentNodes:
             "visible_stores": visible,
             "special_days": special,
             "default_range": default_range,
+            "summary_through": summary_through,
             "attempts": 0,
             "route": "understand",
         }
+
+    def _summary_through(self, state: AgentState) -> Any:
+        """Last IST day in the summary tables (for this scope), or None if unavailable."""
+        try:
+            result = self.deps.executor.run(validate_sql(_SUMMARY_SQL, max_rows=1), state["scope"])
+        except QueryExecutionError as exc:  # e.g. migration 004 not applied yet
+            logger.warning("summary tables unavailable: %s", exc.safe_message)
+            return None
+        return result.rows[0][0] if result.rows else None
 
     def understand(self, state: AgentState) -> dict[str, Any]:
         """LLM: classify the request and extract store and date mentions."""

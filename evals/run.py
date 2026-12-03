@@ -59,7 +59,7 @@ class Runner:
         self.llm = llm
         self.now = now
         self.out_dir = out_dir
-        self.deps = build_agent_deps(settings, pool)
+        self.deps = build_agent_deps(settings, pool, result_cache=False)
         self._ref_cache: dict[str, list[tuple[Any, ...]]] = {}
         self._lock = threading.Lock()
 

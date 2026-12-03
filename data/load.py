@@ -189,6 +189,11 @@ def load(conn: psycopg.Connection, csv_dir: Path, *, replace: bool = False) -> d
                 (table, column),
             )
 
+        # Summary tables are derived from the facts: rebuild them in the same transaction.
+        cur.execute("SELECT analytics.refresh_rollups(NULL, NULL)")
+        row = cur.fetchone()
+        logger.info("refreshed summary tables: %s store-days", row[0] if row else 0)
+
     conn.execute("ANALYZE")
     return loaded
 

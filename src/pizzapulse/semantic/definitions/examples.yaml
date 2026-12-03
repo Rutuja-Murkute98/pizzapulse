@@ -419,3 +419,44 @@ examples:
         AND o.order_date_ist >= DATE '2026-11-01' AND o.order_date_ist < DATE '2026-11-16'
       GROUP BY s.store_name
       ORDER BY avg_rating DESC
+
+  # ------------------------------------------------------------- summary tables (migration 004)
+  - id: monthly_sales_from_summary
+    question: How did monthly net sales and completed orders move from May to October?
+    context: "Dates: May to October = [2026-05-01, 2026-11-01). Summary tables cover dates before 2026-11-15."
+    tags: [revenue, order_count, trend, by month, summary]
+    sql: >-
+      SELECT DATE_TRUNC('month', d.order_date_ist)::date AS month,
+             SUM(d.revenue) AS revenue, SUM(d.completed_orders) AS orders,
+             ROUND(SUM(d.revenue) / NULLIF(SUM(d.completed_orders), 0), 2) AS aov
+      FROM daily_store_sales d
+      WHERE d.order_date_ist >= DATE '2026-05-01' AND d.order_date_ist < DATE '2026-11-01'
+      GROUP BY 1
+      ORDER BY 1
+
+  - id: peak_hours_from_summary
+    question: Over the past 30 days, which five hours of the day brought in the most orders?
+    context: "Dates: last 30 days = [2026-10-16, 2026-11-15). Summary tables cover dates before 2026-11-15."
+    tags: [order_count, by hour, peak hours, top, last 30 days, summary]
+    sql: >-
+      SELECT h.order_hour_ist AS hour, SUM(h.completed_orders) AS orders,
+             SUM(h.revenue) AS revenue
+      FROM hourly_store_orders h
+      WHERE h.order_date_ist >= DATE '2026-10-16' AND h.order_date_ist < DATE '2026-11-15'
+      GROUP BY h.order_hour_ist
+      ORDER BY orders DESC
+      LIMIT 5
+
+  - id: best_sellers_from_summary
+    question: List the ten menu items with the most units sold in October.
+    context: "Dates: October = [2026-10-01, 2026-11-01). Summary tables cover dates before 2026-11-15."
+    tags: [items_sold, item_revenue, top, by product, summary]
+    sql: >-
+      SELECT m.product_name, m.size, SUM(d.quantity) AS units_sold,
+             SUM(d.item_revenue) AS item_revenue
+      FROM daily_item_sales d
+      JOIN menu_items m ON m.menu_item_id = d.menu_item_id
+      WHERE d.order_date_ist >= DATE '2026-10-01' AND d.order_date_ist < DATE '2026-11-01'
+      GROUP BY m.product_name, m.size
+      ORDER BY units_sold DESC
+      LIMIT 10

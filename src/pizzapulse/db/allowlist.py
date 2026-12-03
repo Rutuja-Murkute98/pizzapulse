@@ -21,6 +21,10 @@ ALLOWED_TABLES: frozenset[str] = frozenset(
         "orders",
         "order_items",
         "deliveries",
+        # summary tables (migration 004), store-scoped by RLS like the facts
+        "daily_store_sales",
+        "hourly_store_orders",
+        "daily_item_sales",
     }
 )
 
