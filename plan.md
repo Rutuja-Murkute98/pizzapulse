@@ -108,3 +108,9 @@ Work on one phase at a time. Tick boxes as you go, and get approval before start
 - [x] Tests: summaries equal raw data, scope, cache behaviour; `verify_security.sql` checks; ADR-0011
 - [ ] Measure latency before/after with the Claude evals (needs an API key)
 
+## Phase 15 — Schema tooling and semantic admin (Tier 2, phase 4)
+- [x] `python -m pizzapulse.semantic.drift`: compares `tables.yaml` + allowlist with the database (read-only role); `--draft` YAML stubs
+- [x] `/admin/semantic`: live drift result; read-only metrics, tables, rules, terms
+- [x] Admin-managed store nicknames (`app.store_aliases`, migration `005`), conflict checks, used by the store matcher only
+- [x] Tests (drift, nicknames, admin page, agent matching), `verify_security.sql` checks, ADR-0012
+

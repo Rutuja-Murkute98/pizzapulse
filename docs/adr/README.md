@@ -16,5 +16,6 @@ Short notes on decisions that shape PizzaPulse. Each has a status:
 | [0009](0009-ist-date-resolution.md) | Date phrases resolved in Python, in IST | Accepted |
 | [0010](0010-learned-examples-and-embeddings.md) | Feedback, admin-approved learned examples, Voyage + pgvector retrieval | Accepted |
 | [0011](0011-summary-tables-and-result-cache.md) | Summary tables with RLS (not materialized views) and a short per-scope result cache | Accepted |
+| [0012](0012-semantic-admin-and-drift-check.md) | Schema drift check, read-only semantic admin page, admin-managed store nicknames | Accepted |
 
 Template for new ADRs: Context · Decision · Consequences · Alternatives considered.

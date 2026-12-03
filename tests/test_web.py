@@ -127,6 +127,17 @@ class FakeBackend:
     def healthy(self) -> bool:
         return True
 
+    def db_columns(self):  # type: ignore[no-untyped-def]
+        """The documented columns, i.e. a database with no drift."""
+        from pizzapulse.semantic import load_catalog
+        from pizzapulse.semantic.drift import PG_TYPES, DbColumn
+
+        return [
+            DbColumn(t.name, c.name, PG_TYPES[c.type])
+            for t in load_catalog().tables
+            for c in t.columns
+        ]
+
 
 @pytest.fixture
 def repo() -> FakeRepository:

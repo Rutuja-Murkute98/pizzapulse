@@ -22,6 +22,7 @@ from pizzapulse.db import create_readonly_pool
 from pizzapulse.learning import LearningStore, PgLearningStore, create_selector
 from pizzapulse.semantic import load_catalog
 from pizzapulse.web import admin, api, auth, pages
+from pizzapulse.web.aliases import AliasStore, CachedAliases, PgAliasStore
 from pizzapulse.web.backend import AgentBackend, ChatBackend
 from pizzapulse.web.context import EXTENSION_KEY, AppServices
 from pizzapulse.web.ratelimit import Limiter, PgRateLimiter
@@ -69,6 +70,7 @@ def create_app(
     repository: Repository | None = None,
     backend: ChatBackend | None = None,
     learning: LearningStore | None = None,
+    aliases: AliasStore | None = None,
     testing: bool = False,
 ) -> Flask:
     """Build the Flask app. Pools are created unless fakes are injected."""
@@ -102,13 +104,17 @@ def create_app(
         repository = PgRepository(app_pool)
     if learning is None and app_pool is not None:
         learning = PgLearningStore(app_pool)
+    if aliases is None and app_pool is not None:
+        aliases = PgAliasStore(app_pool)
+    catalog = load_catalog()
+    alias_cache = CachedAliases(catalog.stores, aliases) if aliases is not None else None
     if backend is None:
         readonly_pool = create_readonly_pool(settings.database)
         pools.append(readonly_pool)
-        examples = (
-            create_selector(load_catalog(), app_pool, settings.embeddings) if app_pool else None
+        examples = create_selector(catalog, app_pool, settings.embeddings) if app_pool else None
+        backend = AgentBackend(
+            settings, readonly_pool, examples=examples, store_aliases=alias_cache
         )
-        backend = AgentBackend(settings, readonly_pool, examples=examples)
     for pool in pools:
         atexit.register(pool.close)
 
@@ -118,6 +124,8 @@ def create_app(
         chat_limiter=_limiter(app_pool, "chat", settings.web.chat_requests_per_minute),
         login_limiter=_limiter(app_pool, "login", LOGIN_ATTEMPTS_PER_MINUTE),
         learning=learning,
+        aliases=aliases,
+        alias_cache=alias_cache,
     )
     app.register_blueprint(auth.bp)
     app.register_blueprint(pages.bp)

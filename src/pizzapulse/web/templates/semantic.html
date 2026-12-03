@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Semantic layer · PizzaPulse{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page-content">
+  <div class="panel">
+    <h1>Semantic layer</h1>
+    <p class="muted">What the SQL writer is told about the data. Tables, metrics and rules live in
+      version-controlled YAML (<code>src/pizzapulse/semantic/definitions/</code>) and change
+      through code review; store nicknames can be managed here.</p>
+
+    <section class="semantic-section" id="schema-check">
+      <h2>Schema check</h2>
+      {% if drift is none %}
+        <p class="muted">Couldn't read the database right now.</p>
+      {% elif drift.ok %}
+        <p class="check-ok">✓ <code>tables.yaml</code> and the SQL allowlist match the database.</p>
+      {% else %}
+        <p class="check-bad">The documentation and the database differ. Run
+          <code>python -m pizzapulse.semantic.drift --draft new.yaml</code> for draft entries.</p>
+        <ul class="drift-list">
+          {% for line in drift.lines() %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
+    <section class="semantic-section" id="nicknames">
+      <h2>Store nicknames</h2>
+      <p class="muted">How managers may refer to each store. Used only to recognise store names
+        in questions; never sent to the AI model.</p>
+      <table class="result semantic-table">
+        <thead><tr><th>Store</th><th>Names from <code>stores.yaml</code></th><th>Added here</th></tr></thead>
+        <tbody>
+          {% for s in stores %}
+          {% set yaml_store = (catalog.stores | selectattr('store_code', 'equalto', s.store_code) | first) %}
+          <tr>
+            <td><strong>{{ s.store_name }}</strong> <span class="muted">{{ s.store_code }}</span></td>
+            <td>{% if yaml_store %}{{ yaml_store.aliases | join(', ') }}{% else %}<span class="muted">none</span>{% endif %}</td>
+            <td>
+              {% for a in (nicknames or []) if a.store_code == s.store_code %}
+              <form method="post" class="nickname"
+                    action="{{ url_for('admin.delete_alias', alias_id=a.alias_id) }}">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <span>{{ a.alias }}</span>
+                <button type="submit" class="btn btn-ghost btn-small btn-danger"
+                        aria-label="Remove nickname {{ a.alias }}">Remove</button>
+              </form>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if nicknames is not none %}
+      <form method="post" action="{{ url_for('admin.add_alias') }}" class="add-nickname">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Store
+          <select name="store_code" required>
+            {% for s in stores %}<option value="{{ s.store_code }}">{{ s.store_name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Nickname
+          <input type="text" name="alias" minlength="3" maxlength="40" required placeholder="e.g. BH outlet">
+        </label>
+        <button type="submit" class="btn btn-primary">Add nickname</button>
+      </form>
+      {% else %}
+        <p class="muted">Nicknames aren't available (no database connection).</p>
+      {% endif %}
+    </section>
+
+    <section class="semantic-section">
+      <h2>Metrics ({{ catalog.metrics | length }})</h2>
+      {% for m in catalog.metrics %}
+      <details class="semantic-item">
+        <summary><strong>{{ m.label }}</strong> <span class="muted">{{ m.key }} · {{ m.unit }}</span></summary>
+        <p>{{ m.description }}</p>
+        <p class="muted">Also called: {{ m.aliases | join(', ') }}</p>
+        <pre class="sql">{{ m.sql() }}</pre>
+      </details>
+      {% endfor %}
+    </section>
+
+    <section class="semantic-section">
+      <h2>Tables ({{ catalog.tables | length }})</h2>
+      {% for t in catalog.tables %}
+      <details class="semantic-item">
+        <summary><strong>{{ t.name }}</strong> <span class="muted">{{ t.columns | length }} columns</span></summary>
+        <p>{{ t.description }}</p>
+        <table class="result semantic-table">
+          <tbody>
+            {% for c in t.columns %}
+            <tr><td><code>{{ c.name }}</code></td><td class="muted">{{ c.type }}</td><td>{{ c.description }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </details>
+      {% endfor %}
+    </section>
+
+    <section class="semantic-section">
+      <h2>Rules and business terms</h2>
+      <ul class="semantic-rules">{% for r in catalog.rules %}<li>{{ r }}</li>{% endfor %}</ul>
+      <table class="result semantic-table">
+        <tbody>
+          {% for term, meaning in catalog.terms %}
+          <tr><td><strong>{{ term }}</strong></td><td><code>{{ meaning }}</code></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+</main>
+{% endblock %}

@@ -281,6 +281,20 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
   font-weight: 600; color: var(--text); text-decoration: none; }
 .tab.active { background: var(--text); color: var(--surface, #fff); border-color: var(--text); }
 .example-context { font-size: 12.5px; margin: 0 0 8px; }
+.semantic-section { margin-top: 26px; }
+.semantic-section h2 { font-size: 18px; margin: 0 0 6px; }
+.semantic-item { border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin-top: 8px; }
+.semantic-item summary { cursor: pointer; }
+.semantic-table { width: 100%; margin-top: 8px; font-size: 13px; }
+.semantic-table td { vertical-align: top; padding: 6px 8px; }
+.semantic-rules { font-size: 13.5px; padding-left: 18px; }
+.nickname { display: inline-flex; align-items: center; gap: 6px; margin: 2px 8px 2px 0; }
+.add-nickname { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 12px; }
+.add-nickname label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.add-nickname input, .add-nickname select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.check-ok { color: var(--success, #1a7f37); font-weight: 600; }
+.check-bad { color: var(--danger); font-weight: 600; }
+.drift-list { font-size: 13px; }
 
 /* =========================================================== chatbot window */
 .chat-stage {

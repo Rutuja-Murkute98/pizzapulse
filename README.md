@@ -117,6 +117,15 @@ Common totals (per store and day, hour, or menu item) are answered from pre-comp
 summary tables with the same per-store access rules, and repeated questions are served from a
 60-second result cache ([ADR-0011](docs/adr/0011-summary-tables-and-result-cache.md)).
 
+Admins get a **Semantic layer** page (`/admin/semantic`): a live check that `tables.yaml`
+matches the database, a read-only view of metrics, tables and rules, and store nicknames they
+can add or remove ([ADR-0012](docs/adr/0012-semantic-admin-and-drift-check.md)). The same check
+runs from the command line:
+
+```bash
+python -m pizzapulse.semantic.drift --draft new_tables.yaml
+```
+
 ## Learning from feedback
 
 Managers can mark each answer 👍 or 👎. A 👍 proposes the question and its SQL as a new

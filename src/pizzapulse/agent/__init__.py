@@ -6,6 +6,8 @@ See docs/agent-graph.md. Build one with ``create_agent(settings, pool)`` in the 
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+
 from psycopg_pool import ConnectionPool
 
 from pizzapulse.agent.demo_llm import DemoLLM
@@ -16,6 +18,7 @@ from pizzapulse.agent.state import AgentResponse, Turn
 from pizzapulse.config import Settings
 from pizzapulse.db import CachingExecutor, SafeExecutor
 from pizzapulse.semantic import Catalog, ExampleSelector, load_catalog
+from pizzapulse.semantic.catalog import StoreAliases
 
 
 def build_agent_deps(
@@ -25,6 +28,7 @@ def build_agent_deps(
     catalog: Catalog | None = None,
     examples: ExampleSelector | None = None,
     result_cache: bool = True,
+    store_aliases: Callable[[], Sequence[StoreAliases]] | None = None,
 ) -> AgentDeps:
     """Production dependencies: Claude (or the demo stand-in), the read-only pool, the catalog.
 
@@ -55,6 +59,7 @@ def build_agent_deps(
         explain_row_limit=settings.llm.explain_row_limit,
         timezone=settings.timezone,
         examples=examples,
+        store_aliases=store_aliases,
     )
 
 
@@ -64,9 +69,14 @@ def create_agent(
     *,
     catalog: Catalog | None = None,
     examples: ExampleSelector | None = None,
+    store_aliases: Callable[[], Sequence[StoreAliases]] | None = None,
 ) -> PizzaPulseAgent:
     """The production agent."""
-    return PizzaPulseAgent(build_agent_deps(settings, pool, catalog=catalog, examples=examples))
+    return PizzaPulseAgent(
+        build_agent_deps(
+            settings, pool, catalog=catalog, examples=examples, store_aliases=store_aliases
+        )
+    )
 
 
 __all__ = [
