@@ -19,6 +19,8 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from pizzapulse.config import ConfigError, Settings, load_settings
 from pizzapulse.db import create_readonly_pool
+from pizzapulse.learning import LearningStore, PgLearningStore, create_selector
+from pizzapulse.semantic import load_catalog
 from pizzapulse.web import admin, api, auth, pages
 from pizzapulse.web.backend import AgentBackend, ChatBackend
 from pizzapulse.web.context import EXTENSION_KEY, AppServices
@@ -66,6 +68,7 @@ def create_app(
     *,
     repository: Repository | None = None,
     backend: ChatBackend | None = None,
+    learning: LearningStore | None = None,
     testing: bool = False,
 ) -> Flask:
     """Build the Flask app. Pools are created unless fakes are injected."""
@@ -97,10 +100,15 @@ def create_app(
         app_pool = _app_pool(settings)
         pools.append(app_pool)
         repository = PgRepository(app_pool)
+    if learning is None and app_pool is not None:
+        learning = PgLearningStore(app_pool)
     if backend is None:
         readonly_pool = create_readonly_pool(settings.database)
         pools.append(readonly_pool)
-        backend = AgentBackend(settings, readonly_pool)
+        examples = (
+            create_selector(load_catalog(), app_pool, settings.embeddings) if app_pool else None
+        )
+        backend = AgentBackend(settings, readonly_pool, examples=examples)
     for pool in pools:
         atexit.register(pool.close)
 
@@ -109,6 +117,7 @@ def create_app(
         backend=backend,
         chat_limiter=_limiter(app_pool, "chat", settings.web.chat_requests_per_minute),
         login_limiter=_limiter(app_pool, "login", LOGIN_ATTEMPTS_PER_MINUTE),
+        learning=learning,
     )
     app.register_blueprint(auth.bp)
     app.register_blueprint(pages.bp)
@@ -117,6 +126,14 @@ def create_app(
     _register_hooks(app)
     if backend.demo_mode:
         logger.warning("LLM_MODE=demo: answers come from built-in example queries, not Claude")
+    logger.info(
+        "example retrieval: %s",
+        (
+            f"keyword + {settings.embeddings.model} embeddings"
+            if settings.embeddings.enabled
+            else "keyword only (EMBEDDINGS_PROVIDER=none)"
+        ),
+    )
     return app
 
 

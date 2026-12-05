@@ -1,4 +1,5 @@
-"""JSON API: ``POST /api/chat``, ``POST /api/conversation/reset``, ``GET /health``."""
+"""JSON API: ``POST /api/chat``, ``POST /api/feedback``, ``POST /api/conversation/reset``,
+``GET /health``."""
 
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ bp = Blueprint("api", __name__)
 MAX_QUESTION_CHARS = 1000
 HISTORY_TURNS = 3
 ANSWER_SUMMARY_CHARS = 300
+MAX_COMMENT_CHARS = 500
 
 
 def _error(code: str, message: str, status: int, **extra: object) -> tuple[Response, int]:
@@ -66,13 +68,15 @@ def chat() -> ResponseReturnValue:
     history = svc.repository.recent_turns(manager.manager_id, cid, HISTORY_TURNS)
 
     result = svc.backend.ask(question.strip(), scope, history, g.request_id)
-    svc.repository.save_turn(
+    turn_id = svc.repository.save_turn(
         manager.manager_id,
         cid,
         question.strip(),
         result.status,
         result.sql,
         result.answer[:ANSWER_SUMMARY_CHARS],
+        standalone_question=result.standalone_question,
+        assumptions=result.assumptions,
     )
     logger.info(
         "chat manager_id=%s status=%s rows=%d llm_calls=%d",
@@ -81,7 +85,45 @@ def chat() -> ResponseReturnValue:
         len(result.rows),
         len(result.usage),
     )
-    return jsonify(chat_response(result, demo_mode=svc.backend.demo_mode))
+    return jsonify(chat_response(result, demo_mode=svc.backend.demo_mode, turn_id=turn_id))
+
+
+@bp.post("/api/feedback")
+@api_login_required
+def feedback() -> ResponseReturnValue:
+    """Thumbs up/down on one of the manager's own answers (up-votes propose an example)."""
+    if not csrf_valid(request.headers.get(CSRF_HEADER)):
+        return _error("csrf", "Your session expired. Please reload the page.", 403)
+    learning = services().learning
+    if learning is None:
+        return _error("unavailable", "Feedback isn't available right now.", 503)
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    turn_id, rating, comment = body.get("turn_id"), body.get("rating"), body.get("comment")
+    if isinstance(turn_id, bool) or not isinstance(turn_id, int) or turn_id < 1:
+        return _error("bad_request", "Missing answer id.", 400)
+    if isinstance(rating, bool) or rating not in (1, -1):
+        return _error("bad_request", "Rating must be 1 or -1.", 400)
+    if comment is not None and not isinstance(comment, str):
+        return _error("bad_request", "Comment must be text.", 400)
+    if comment and len(comment) > MAX_COMMENT_CHARS:
+        return _error(
+            "too_long", f"Please keep comments under {MAX_COMMENT_CHARS} characters.", 400
+        )
+
+    manager = current_manager()
+    assert manager is not None
+    if not learning.record_feedback(manager.manager_id, turn_id, rating, comment):
+        return _error("not_found", "That answer wasn't found.", 404)
+    proposed = rating == 1 and learning.propose_example(manager.manager_id, turn_id)
+    logger.info(
+        "feedback manager_id=%s turn_id=%s rating=%s proposed_example=%s",
+        manager.manager_id,
+        turn_id,
+        rating,
+        proposed,
+    )
+    return jsonify(ok=True, proposed_example=proposed)
 
 
 @bp.post("/api/conversation/reset")

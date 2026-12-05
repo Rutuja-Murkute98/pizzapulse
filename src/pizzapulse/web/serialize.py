@@ -24,11 +24,14 @@ def json_value(value: Any) -> Any:
     return value
 
 
-def chat_response(response: AgentResponse, *, demo_mode: bool) -> dict[str, Any]:
-    """JSON body for the chat API."""
+def chat_response(
+    response: AgentResponse, *, demo_mode: bool, turn_id: int | None = None
+) -> dict[str, Any]:
+    """JSON body for the chat API. ``turn_id`` is what feedback refers to."""
     chart = response.chart
     return {
         "request_id": response.request_id,
+        "turn_id": turn_id,
         "status": response.status,
         "answer": response.answer,
         "sql": response.sql,

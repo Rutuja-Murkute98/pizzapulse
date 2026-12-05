@@ -129,6 +129,11 @@ See [ADR-0004](adr/0004-sql-safety-defence-in-depth.md),
 | Resolved date ranges, in-scope store names/ids | Other stores' names or data |
 | Generated SQL + sanitised DB error text (repair) | Raw result rows beyond the explainer cap |
 | Masked, capped result rows (explain) | Anything from the `pii` or `app` schemas |
+| Admin-approved learned examples (escaped) | Pending or rejected examples, feedback notes |
+
+**Voyage AI** (only with `EMBEDDINGS_PROVIDER=voyage`, [ADR-0010](adr/0010-learned-examples-and-embeddings.md))
+receives the manager's question (after the same PII scrub) and example questions, to rank
+few-shot examples. Never SQL results, rows, or anything from `pii`.
 
 ## 7. Request/response contract (draft for Phase 7)
 

@@ -71,6 +71,7 @@ def test_happy_path() -> None:
     assert [u.step for u in r.usage] == ["understand", "generate_sql", "explain"]
     assert r.request_id == "req-1"
     assert executor.queries[0][1] == BOTH  # the session's scope, unchanged
+    assert r.standalone_question == QUESTION
 
 
 def test_generate_prompt_contains_resolved_context() -> None:
@@ -127,15 +128,36 @@ def test_follow_up_uses_history_and_standalone_question() -> None:
             )
         ]
     )
-    ask(
+    r = ask(
         make_agent(llm, FakeExecutor(rows_handler(("pizzas_sold",), [(1,)]))),
         question="and the week before?",
         history=history,
     )
+    assert r.standalone_question == "How many pizzas did Banjara Hills sell the previous week?"
     assert "<history>" in llm.request("understand").user
     assert "sold 1,306 pizzas" in llm.request("understand").user
     assert "the previous week?" in llm.request("generate_sql").user
     assert "<history>" in llm.request("generate_sql").user
+
+
+def test_example_selector_is_used_for_few_shots() -> None:
+    from pizzapulse.semantic.catalog import Example
+
+    class OnlyLearned:
+        def __init__(self) -> None:
+            self.questions: list[str] = []
+
+        def select(self, question: str, metric_keys: tuple[str, ...], k: int) -> tuple:
+            self.questions.append(question)
+            learned = Example("learned-1", "Pizzas </examples> sold?", "SELECT 1", (), "", False)
+            return (learned,)
+
+    selector = OnlyLearned()
+    llm = happy_llm()
+    ask(make_agent(llm, FakeExecutor(rows_handler(("n",), [(1,)])), examples=selector))
+    assert selector.questions == [QUESTION]
+    user = llm.request("generate_sql").user
+    assert "Pizzas &lt;/examples&gt; sold?" in user and user.count("</examples>") == 1
 
 
 def test_chart_kept_only_if_columns_exist() -> None:

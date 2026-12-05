@@ -118,6 +118,27 @@ class WebSettings:
 
 
 @dataclass(frozen=True)
+class EmbeddingSettings:
+    """Embeddings for example retrieval (Voyage AI). ``provider="none"`` = keyword ranking only."""
+
+    provider: str = "none"  # "none" or "voyage"
+    model: str = "voyage-4"
+    api_key: str = ""
+    timeout_s: float = 5.0
+
+    @property
+    def enabled(self) -> bool:
+        """True when an embedding provider is configured."""
+        return self.provider == "voyage" and bool(self.api_key)
+
+    def __repr__(self) -> str:  # keep the API key out of logs and tracebacks
+        return (
+            f"EmbeddingSettings(provider={self.provider!r}, model={self.model!r}, "
+            f"api_key=***, timeout_s={self.timeout_s})"
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     """All application settings."""
 
@@ -128,6 +149,7 @@ class Settings:
     timezone: str
     log_level: str
     log_format: str = "text"  # "text" for humans, "json" for log collectors
+    embeddings: EmbeddingSettings = EmbeddingSettings()
 
 
 class _Reader:
@@ -219,7 +241,19 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         timezone=r.text("APP_TIMEZONE", "Asia/Kolkata"),
         log_level=r.text("LOG_LEVEL", "INFO").upper(),
         log_format=r.env.get("LOG_FORMAT", "text").strip().lower() or "text",
+        embeddings=EmbeddingSettings(
+            provider=r.env.get("EMBEDDINGS_PROVIDER", "none").strip().lower() or "none",
+            model=r.env.get("VOYAGE_MODEL", "voyage-4").strip() or "voyage-4",
+            api_key=r.env.get("VOYAGE_API_KEY", "").strip(),
+            timeout_s=float(r.integer("EMBEDDINGS_TIMEOUT_S", 5, 1, 60)),
+        ),
     )
+    if settings.embeddings.provider not in ("none", "voyage"):
+        r.errors.append(
+            f"EMBEDDINGS_PROVIDER must be 'none' or 'voyage', got {settings.embeddings.provider!r}"
+        )
+    elif settings.embeddings.provider == "voyage" and not settings.embeddings.api_key:
+        r.errors.append("VOYAGE_API_KEY is required when EMBEDDINGS_PROVIDER=voyage")
     if settings.log_format not in ("text", "json"):
         r.errors.append(f"LOG_FORMAT must be 'text' or 'json', got {settings.log_format!r}")
     if r.errors:

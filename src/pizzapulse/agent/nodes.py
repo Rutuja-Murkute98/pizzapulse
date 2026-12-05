@@ -51,6 +51,7 @@ from pizzapulse.prompts import load_prompt
 from pizzapulse.semantic import (
     Catalog,
     DatePhraseError,
+    ExampleSelector,
     VisibleStore,
     build_prompt_context,
     find_date_phrases,
@@ -88,6 +89,8 @@ class AgentDeps:
     max_repairs: int = 3
     explain_row_limit: int = 50
     timezone: str = "Asia/Kolkata"
+    # Few-shot example choice; None = keyword ranking over the catalog's examples.
+    examples: ExampleSelector | None = None
 
 
 def _parse(model: type[BaseModel], data: dict[str, Any]) -> Any:
@@ -242,7 +245,9 @@ class AgentNodes:
         return {
             "store_filter": list(stores.found),
             "date_ranges": ranges,
-            "prompt_context": build_prompt_context(question, self.deps.catalog),
+            "prompt_context": build_prompt_context(
+                question, self.deps.catalog, selector=self.deps.examples
+            ),
             "route": "generate",
         }
 

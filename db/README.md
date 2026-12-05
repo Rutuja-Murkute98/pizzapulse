@@ -1,6 +1,6 @@
 # `db/` — schema, roles and security checks
 
-PostgreSQL **16** (15+ required). Design notes: [`docs/data-model.md`](../docs/data-model.md),
+PostgreSQL **16** (15+ required) with the **pgvector** extension (Docker image `pgvector/pgvector:pg16`). Design notes: [`docs/data-model.md`](../docs/data-model.md),
 [ADR-0004](../docs/adr/0004-sql-safety-defence-in-depth.md) to
 [ADR-0007](../docs/adr/0007-database-roles.md).
 
@@ -42,6 +42,7 @@ order, then `roles.sql` again (it is idempotent) for any new grants and policies
 |---|---|
 | `migrations/001_signup_approval.sql` | `approval_status`, `admin` role, `app.access_requests`, row-level rules for the app role |
 | `migrations/002_rate_limits.sql` | `app.rate_limit_events` (rate limits shared by all gunicorn workers) |
+| `migrations/003_feedback_learning.sql` | pgvector, `app.answer_feedback`, `app.learned_examples`, `app.example_embeddings`, chat-turn `standalone_question` / `assumptions` |
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/001_signup_approval.sql
@@ -49,6 +50,10 @@ psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/001_signup_approval.s
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/002_rate_limits.sql
+```
+
+```bash
+psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/003_feedback_learning.sql
 ```
 
 ## Reset a dev database (destroys all data)

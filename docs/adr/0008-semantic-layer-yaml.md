@@ -1,5 +1,7 @@
 # ADR-0008 — Semantic layer as versioned YAML
 
+> Amended by [ADR-0010](0010-learned-examples-and-embeddings.md): admin-approved examples learned from feedback, ranked with Voyage embeddings in pgvector.
+
 **Status:** Accepted (2026-11-15)
 
 ## Context

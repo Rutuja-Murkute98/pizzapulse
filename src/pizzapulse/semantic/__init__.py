@@ -13,7 +13,7 @@ from pizzapulse.semantic.dates import (
     find_date_phrases,
     resolve_date_phrase,
 )
-from pizzapulse.semantic.retrieval import PromptContext, build_prompt_context
+from pizzapulse.semantic.retrieval import ExampleSelector, PromptContext, build_prompt_context
 from pizzapulse.semantic.stores import StoreResolution, VisibleStore, resolve_stores
 
 __all__ = [
@@ -22,6 +22,7 @@ __all__ = [
     "DatePhraseError",
     "DateRange",
     "Example",
+    "ExampleSelector",
     "Metric",
     "PromptContext",
     "StoreResolution",

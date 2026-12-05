@@ -10,6 +10,7 @@ from psycopg_pool import ConnectionPool
 from pizzapulse.agent import AgentResponse, Turn, create_agent
 from pizzapulse.config import Settings
 from pizzapulse.db import SafeExecutor, StoreScope, validate_sql
+from pizzapulse.semantic import ExampleSelector
 
 
 class ChatBackend(Protocol):
@@ -35,9 +36,15 @@ class ChatBackend(Protocol):
 class AgentBackend:
     """Production ``ChatBackend``: the LangGraph agent plus the read-only pool."""
 
-    def __init__(self, settings: Settings, readonly_pool: ConnectionPool) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        readonly_pool: ConnectionPool,
+        *,
+        examples: ExampleSelector | None = None,
+    ) -> None:
         self.demo_mode = settings.llm.mode == "demo"
-        self._agent = create_agent(settings, readonly_pool)
+        self._agent = create_agent(settings, readonly_pool, examples=examples)
         self._executor = SafeExecutor(
             readonly_pool, max_rows=100, statement_timeout_ms=settings.safety.statement_timeout_ms
         )

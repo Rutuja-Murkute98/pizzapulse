@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Learned examples · PizzaPulse{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page-content">
+  <div class="panel">
+    <h1>Learned examples</h1>
+    <p class="muted">When a manager marks an answer as right, its question and SQL are proposed
+      here. Approved examples are shown to the SQL writer for similar questions, for every store,
+      so approve only clear, correct, general questions.</p>
+
+    <nav class="tabs" aria-label="Example status">
+      {% for t in tabs %}
+      <a class="tab{% if t == tab %} active{% endif %}" href="{{ url_for('admin.examples', status=t) }}"
+         {% if t == tab %}aria-current="page"{% endif %}>{{ t | capitalize }}</a>
+      {% endfor %}
+    </nav>
+
+    {% if not available %}
+      <p class="muted">Learning is not available (no database connection).</p>
+    {% elif not items %}
+      <div class="empty-state">
+        <img src="{{ url_for('static', filename='img/pizza.svg') }}" alt="" width="90" height="90">
+        <p>Nothing {{ tab }} right now.</p>
+      </div>
+    {% endif %}
+
+    {% for ex in items %}
+    <form method="post" action="{{ url_for('admin.decide_example', example_id=ex.example_id) }}"
+          class="request-card">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <div class="request-head">
+        <strong>{{ ex.question }}</strong>
+        <span class="muted request-date">
+          {% if ex.proposed_by %}from {{ ex.proposed_by }} · {% endif %}
+          {{ ex.created_at.strftime('%d %b %Y, %H:%M') }}
+          {% if ex.upvotes %} · 👍 {{ ex.upvotes }}{% endif %}
+        </span>
+      </div>
+      {% if ex.context %}<p class="muted example-context">{{ ex.context }}</p>{% endif %}
+      <pre class="sql">{{ ex.sql }}</pre>
+      <div class="request-actions">
+        {% if tab == 'pending' %}
+          <button type="submit" name="action" value="reject" class="btn btn-ghost btn-danger">Reject</button>
+          <button type="submit" name="action" value="approve" class="btn btn-primary">Approve</button>
+        {% elif tab == 'approved' %}
+          <button type="submit" name="action" value="retire" class="btn btn-ghost btn-danger">Retire</button>
+        {% else %}
+          <button type="submit" name="action" value="approve" class="btn btn-ghost">Approve after all</button>
+        {% endif %}
+      </div>
+    </form>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

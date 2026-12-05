@@ -14,5 +14,6 @@ Short notes on decisions that shape PizzaPulse. Each has a status:
 | [0007](0007-database-roles.md) | Three database roles: admin, app, readonly | Accepted |
 | [0008](0008-semantic-layer-yaml.md) | Semantic layer as versioned YAML; no vector DB at first | Accepted |
 | [0009](0009-ist-date-resolution.md) | Date phrases resolved in Python, in IST | Accepted |
+| [0010](0010-learned-examples-and-embeddings.md) | Feedback, admin-approved learned examples, Voyage + pgvector retrieval | Accepted |
 
 Template for new ADRs: Context · Decision · Consequences · Alternatives considered.

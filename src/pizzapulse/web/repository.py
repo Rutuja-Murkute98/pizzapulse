@@ -7,6 +7,7 @@ change roles, delete accounts, create admins, or read business data or PII (``db
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -126,8 +127,11 @@ class Repository(Protocol):
         status: str,
         sql: str | None,
         answer_summary: str,
-    ) -> None:
-        """Store one exchange (never any result rows)."""
+        *,
+        standalone_question: str = "",
+        assumptions: Sequence[str] = (),
+    ) -> int | None:
+        """Store one exchange (never any result rows). Returns its turn id."""
         ...
 
     def ping(self) -> bool:
@@ -274,14 +278,27 @@ class PgRepository:
         status: str,
         sql: str | None,
         answer_summary: str,
-    ) -> None:
+        *,
+        standalone_question: str = "",
+        assumptions: Sequence[str] = (),
+    ) -> int | None:
         with self._pool.connection() as conn:
-            conn.execute(
-                "INSERT INTO app.chat_turns "
-                "(conversation_id, manager_id, question, status, generated_sql, answer_summary) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
-                (conversation_id, manager_id, question, status, sql, answer_summary),
-            )
+            row = conn.execute(
+                "INSERT INTO app.chat_turns (conversation_id, manager_id, question, status, "
+                "generated_sql, answer_summary, standalone_question, assumptions) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING turn_id",
+                (
+                    conversation_id,
+                    manager_id,
+                    question,
+                    status,
+                    sql,
+                    answer_summary,
+                    standalone_question or None,
+                    json.dumps([str(a) for a in assumptions]),
+                ),
+            ).fetchone()
+        return int(row[0]) if row else None
 
     def ping(self) -> bool:
         try:

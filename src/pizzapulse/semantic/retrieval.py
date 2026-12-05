@@ -11,9 +11,12 @@ matching kinds of date phrase. No embeddings are needed at this size.
 
 from __future__ import annotations
 
+import html
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Protocol
 
 from pizzapulse.semantic.catalog import Catalog, Example, load_catalog
 from pizzapulse.semantic.dates import find_date_phrases
@@ -91,6 +94,14 @@ _TABLE_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+class ExampleSelector(Protocol):
+    """Picks the few-shot examples for a question (keyword scoring by default)."""
+
+    def select(self, question: str, metric_keys: tuple[str, ...], k: int) -> tuple[Example, ...]:
+        """The k most relevant examples, best first."""
+        ...
+
+
 @dataclass(frozen=True)
 class PromptContext:
     """Semantic context for one question."""
@@ -141,10 +152,14 @@ def render_examples(examples: tuple[Example, ...] | list[Example]) -> str:
     """Few-shot examples as question / context / SQL blocks."""
     blocks = []
     for ex in examples:
-        block = f"Question: {ex.question}\n"
+        # Learned examples come from users' questions: escape them like any other user text.
+        def text(value: str, trusted: bool = ex.trusted) -> str:
+            return value if trusted else html.escape(value, quote=False)
+
+        block = f"Question: {text(ex.question)}\n"
         if ex.context:
-            block += f"Context: {ex.context}\n"
-        blocks.append(block + f"SQL: {ex.sql}")
+            block += f"Context: {text(ex.context)}\n"
+        blocks.append(block + f"SQL: {text(ex.sql)}")
     return "\n\n".join(blocks)
 
 
@@ -219,12 +234,22 @@ def select_examples(
     metric_keys: tuple[str, ...] = (),
     k: int = DEFAULT_EXAMPLES,
 ) -> tuple[Example, ...]:
-    """The k most relevant examples (ties keep file order, so selection is deterministic)."""
+    """The k most relevant catalog examples by keyword score."""
+    return tuple(rank_examples(question, catalog.examples, metric_keys=metric_keys)[:k])
+
+
+def rank_examples(
+    question: str, examples: Sequence[Example], *, metric_keys: tuple[str, ...] = ()
+) -> list[Example]:
+    """Examples by keyword relevance, best first (ties keep input order: deterministic).
+
+    The score counts shared words, matching metric tags, topics (tables) and kinds of date phrase.
+    """
     q_tokens = _tokens(question)
     q_dates = _date_kinds(question)
     q_topics = _topics(question)
     scored = []
-    for index, ex in enumerate(catalog.examples):
+    for index, ex in enumerate(examples):
         ex_tokens = _tokens(ex.question) | {_stem(t) for tag in ex.tags for t in _words(tag)}
         score = len(q_tokens & ex_tokens)
         score += 3 * len(set(metric_keys) & set(ex.tags))
@@ -234,18 +259,31 @@ def select_examples(
         )
         scored.append((-score, index, ex))
     scored.sort(key=lambda s: (s[0], s[1]))
-    return tuple(ex for _, _, ex in scored[:k])
+    return [ex for _, _, ex in scored]
 
 
 def build_prompt_context(
-    question: str, catalog: Catalog | None = None, *, k: int = DEFAULT_EXAMPLES
+    question: str,
+    catalog: Catalog | None = None,
+    *,
+    k: int = DEFAULT_EXAMPLES,
+    selector: ExampleSelector | None = None,
 ) -> PromptContext:
-    """Everything the SQL writer needs to know about the data for this question."""
+    """Everything the SQL writer needs to know about the data for this question.
+
+    ``selector`` (e.g. keyword + embedding ranking over catalog and learned examples) replaces
+    the default keyword choice among the catalog's examples.
+    """
     catalog = catalog or load_catalog()
     metric_keys = detect_metrics(question, catalog)
+    examples = (
+        selector.select(question, metric_keys, k)
+        if selector is not None
+        else select_examples(question, catalog, metric_keys=metric_keys, k=k)
+    )
     return PromptContext(
         static_text=static_prompt_text(catalog),
-        examples=select_examples(question, catalog, metric_keys=metric_keys, k=k),
+        examples=examples,
         metric_keys=metric_keys,
         tables=detect_tables(question, metric_keys, catalog),
     )

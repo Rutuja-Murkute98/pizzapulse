@@ -37,6 +37,7 @@ class FakeRepository:
         }
         self.hash = generate_password_hash(PASSWORD)
         self.turns: list[tuple[int, str, str, str, str | None, str]] = []
+        self.turn_details: list[tuple[str, tuple[str, ...]]] = []
         self.logins: list[int] = []
         self.healthy = True
 
@@ -60,8 +61,21 @@ class FakeRepository:
         rows = [t for t in self.turns if t[0] == manager_id and t[1] == conversation_id]
         return [Turn(q, sql, a) for _, _, q, _, sql, a in rows[-limit:]]
 
-    def save_turn(self, manager_id, conversation_id, question, status, sql, answer_summary):  # type: ignore[no-untyped-def]
+    def save_turn(  # type: ignore[no-untyped-def]
+        self,
+        manager_id,
+        conversation_id,
+        question,
+        status,
+        sql,
+        answer_summary,
+        *,
+        standalone_question="",
+        assumptions=(),
+    ):
         self.turns.append((manager_id, conversation_id, question, status, sql, answer_summary))
+        self.turn_details.append((standalone_question, tuple(assumptions)))
+        return len(self.turns)
 
     def ping(self) -> bool:
         return self.healthy

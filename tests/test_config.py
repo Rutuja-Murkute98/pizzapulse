@@ -76,3 +76,23 @@ def test_fast_model_defaults_to_main_model() -> None:
     s = load_settings(BASE)
     assert s.llm.fast_model == "" and s.llm.model_for("understand") == s.llm.model
     assert s.llm.models() == {s.llm.model}
+
+
+def test_embeddings_off_by_default() -> None:
+    s = load_settings(BASE)
+    assert s.embeddings.provider == "none" and not s.embeddings.enabled
+    assert s.embeddings.model == "voyage-4"
+
+
+def test_voyage_needs_a_key_and_hides_it() -> None:
+    with pytest.raises(ConfigError, match="VOYAGE_API_KEY"):
+        load_settings({**BASE, "EMBEDDINGS_PROVIDER": "voyage"})
+    s = load_settings(
+        {**BASE, "EMBEDDINGS_PROVIDER": "voyage", "VOYAGE_API_KEY": "pa-secret-key-1"}
+    )
+    assert s.embeddings.enabled and "pa-secret-key-1" not in repr(s)
+
+
+def test_unknown_embedding_provider_rejected() -> None:
+    with pytest.raises(ConfigError, match="EMBEDDINGS_PROVIDER"):
+        load_settings({**BASE, "EMBEDDINGS_PROVIDER": "openai"})
