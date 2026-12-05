@@ -276,6 +276,14 @@ END $$;
 
 DO $$
 BEGIN
+    PERFORM 1 FROM app.saved_questions;
+    RAISE EXCEPTION 'FAIL readonly can read app.saved_questions';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot read app.saved_questions';
+END $$;
+
+DO $$
+BEGIN
     INSERT INTO analytics.special_days (day, name, day_type) VALUES ('2024-01-01', 'x', 'other');
     RAISE EXCEPTION 'FAIL readonly can INSERT';
 EXCEPTION WHEN insufficient_privilege THEN

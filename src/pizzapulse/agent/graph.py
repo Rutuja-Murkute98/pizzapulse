@@ -164,6 +164,8 @@ class PizzaPulseAgent:
             error_code=final.get("error_code"),
             usage=list(final.get("usage", [])),
             standalone_question=_standalone(final),
+            follow_ups=list(final.get("follow_ups", [])),
+            periods=list(final.get("date_ranges", [])) if result is not None else [],
         )
         logger.info(
             "request %s: status=%s attempts=%s llm_calls=%d",

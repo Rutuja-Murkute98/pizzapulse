@@ -105,6 +105,26 @@ def _parse(model: type[BaseModel], data: dict[str, Any]) -> Any:
         raise LLMError(f"unexpected {model.__name__} output: {exc.error_count()} errors") from exc
 
 
+MAX_FOLLOW_UPS = 3
+MAX_FOLLOW_UP_CHARS = 120
+
+
+def clean_follow_ups(suggestions: Sequence[str], question: str) -> list[str]:
+    """At most 3 short, distinct suggestions that differ from the question just asked."""
+    seen = {" ".join(question.lower().split())}
+    out: list[str] = []
+    for text in suggestions:
+        text = " ".join(str(text).split())
+        key = text.lower()
+        if not text or len(text) > MAX_FOLLOW_UP_CHARS or key in seen:
+            continue
+        seen.add(key)
+        out.append(text)
+        if len(out) == MAX_FOLLOW_UPS:
+            break
+    return out
+
+
 class AgentNodes:
     """Node implementations bound to their dependencies."""
 
@@ -373,6 +393,7 @@ class AgentNodes:
             **update,
             "answer": explanation.answer.strip(),
             "chart": self._checked_chart(explanation.chart, masked.columns),
+            "follow_ups": clean_follow_ups(explanation.follow_ups, question),
             "usage": [usage],
         }
 
@@ -382,6 +403,8 @@ class AgentNodes:
             return NO_CHART
         if chart.x not in columns or not chart.y or not set(chart.y) <= set(columns):
             return NO_CHART
+        if chart.type == "pie" and len(chart.y) != 1:
+            return Chart(type="bar", x=chart.x, y=chart.y)
         return chart
 
     @staticmethod

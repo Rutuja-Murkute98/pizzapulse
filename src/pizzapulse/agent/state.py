@@ -55,6 +55,10 @@ class AgentResponse:
     usage: list[LLMUsage] = field(default_factory=list)
     # The question as the agent understood it (follow-ups made self-contained); "" if unknown.
     standalone_question: str = ""
+    # Suggested next questions (from the explain step; plain text, shown as chips).
+    follow_ups: list[str] = field(default_factory=list)
+    # The resolved date ranges the answer used (for "compare with the previous period").
+    periods: list[DateRange] = field(default_factory=list)
 
 
 class AgentState(TypedDict, total=False):
@@ -94,5 +98,6 @@ class AgentState(TypedDict, total=False):
     answer: str
     assumptions: list[str]
     chart: Chart
+    follow_ups: list[str]
     error_code: str
     usage: Annotated[list[LLMUsage], operator.add]

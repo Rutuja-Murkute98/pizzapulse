@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Iterator, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -16,7 +16,14 @@ from pizzapulse.agent.schemas import Chart
 from pizzapulse.config import ConfigError, load_settings
 from pizzapulse.db import StoreScope
 from pizzapulse.web import create_app
-from pizzapulse.web.repository import Manager
+from pizzapulse.web.repository import (
+    MAX_SAVED_QUESTIONS,
+    ConversationSummary,
+    Manager,
+    PastTurn,
+    SavedQuestion,
+    question_key,
+)
 
 PASSWORD = "correct-horse-battery"
 ENV = {
@@ -40,6 +47,7 @@ class FakeRepository:
         self.turns: list[tuple[int, str, str, str, str | None, str]] = []
         self.turn_details: list[tuple[str, tuple[str, ...]]] = []
         self.logins: list[int] = []
+        self.saved: list[tuple[int, SavedQuestion]] = []
         self.healthy = True
 
     def find_by_username(self, username: str):  # type: ignore[no-untyped-def]
@@ -77,6 +85,47 @@ class FakeRepository:
         self.turns.append((manager_id, conversation_id, question, status, sql, answer_summary))
         self.turn_details.append((standalone_question, tuple(assumptions)))
         return len(self.turns)
+
+    # saved questions and history (in memory)
+    def saved_questions(self, manager_id: int) -> list[SavedQuestion]:
+        return [s for m, s in reversed(self.saved) if m == manager_id]
+
+    def save_question(self, manager_id: int, question: str) -> SavedQuestion | None:
+        text = " ".join(question.split())
+        for m, s in self.saved:
+            if m == manager_id and question_key(s.question) == question_key(text):
+                return s
+        if sum(m == manager_id for m, _ in self.saved) >= MAX_SAVED_QUESTIONS:
+            return None
+        item = SavedQuestion(len(self.saved) + 1, text, datetime(2026, 11, 20, tzinfo=UTC))
+        self.saved.append((manager_id, item))
+        return item
+
+    def delete_saved_question(self, manager_id: int, saved_id: int) -> bool:
+        before = len(self.saved)
+        self.saved = [
+            (m, s) for m, s in self.saved if not (m == manager_id and s.saved_id == saved_id)
+        ]
+        return len(self.saved) < before
+
+    def conversations(self, manager_id: int, limit: int) -> list[ConversationSummary]:
+        out: dict[str, list[str]] = {}
+        for m, cid, q, *_ in self.turns:
+            if m == manager_id:
+                out.setdefault(cid, []).append(q)
+        when = datetime(2026, 11, 20, tzinfo=UTC)
+        items = [ConversationSummary(cid, qs[0], when, len(qs)) for cid, qs in out.items()]
+        return list(reversed(items))[:limit]
+
+    def conversation_turns(
+        self, manager_id: int, conversation_id: str, limit: int
+    ) -> list[PastTurn]:
+        when = datetime(2026, 11, 20, tzinfo=UTC)
+        return [
+            PastTurn(q, st, a, when)
+            for m, cid, q, st, _sql, a in self.turns
+            if m == manager_id and cid == conversation_id
+        ][:limit]
 
     def ping(self) -> bool:
         return self.healthy

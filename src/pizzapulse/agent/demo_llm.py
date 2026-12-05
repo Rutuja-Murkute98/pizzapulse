@@ -8,7 +8,8 @@ row-level security, PII masking). The LLM steps are replaced by simple rules:
 * generate: the closest built-in example query, with its dates and store filter swapped for the
   resolved ones;
 * repair: gives up;
-* explain: a template sentence plus a chart suggestion from the column types.
+* explain: a template sentence, a chart suggestion from the column types, and similar
+  built-in example questions as follow-up suggestions.
 
 The chat page labels these answers ("Demo mode" / "Demo answer"); the API sets ``demo_mode: true``.
 """
@@ -151,8 +152,15 @@ class DemoLLM:
             "cannot_answer": "I couldn't work that one out. Try asking it a different way.",
         }
 
+    def _explain(self, user: str) -> dict[str, Any]:
+        answer = self._explain_rows(user)
+        question = _tag(user, "question").strip()
+        similar = select_examples(question, self.catalog, k=4) if question else ()
+        answer["follow_ups"] = [ex.question for ex in similar if ex.question != question][:2]
+        return answer
+
     @staticmethod
-    def _explain(user: str) -> dict[str, Any]:
+    def _explain_rows(user: str) -> dict[str, Any]:
         result = json.loads(_tag(user, "result") or "{}")
         columns, rows = result.get("columns", []), result.get("rows", [])
         none = {"type": "none", "x": "", "y": []}

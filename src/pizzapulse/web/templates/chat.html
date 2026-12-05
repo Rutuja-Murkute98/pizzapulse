@@ -14,6 +14,12 @@
           <span class="demo-pill" title="No AI model is connected: answers reuse built-in example queries, run on your real data.">Demo mode</span>{% endif %}</strong>
         <span title="{{ store_names | join(', ') }}">{{ store_names | join(' · ') or 'No stores yet' }}</span>
       </div>
+      <button type="button" id="history-btn" class="icon-btn" title="Saved questions and history"
+              aria-label="Saved questions and past conversations" aria-expanded="false" aria-controls="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+        </svg>
+      </button>
       <button type="button" id="new-chat" class="icon-btn" title="New chat" aria-label="New chat">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14"/>
@@ -40,6 +46,17 @@
     </header>
 
     {% include "_flashes.html" %}
+
+    <aside id="history" class="history" hidden aria-label="Saved questions and past conversations">
+      <div class="history-head">
+        <strong>History</strong>
+        <button type="button" id="history-close" class="history-close" aria-label="Close history">×</button>
+      </div>
+      <h3>Saved questions</h3>
+      <ul id="saved-list" class="history-list"></ul>
+      <h3>Recent conversations</h3>
+      <ul id="conversation-list" class="history-list"></ul>
+    </aside>
 
     <div id="messages" class="messages" aria-live="polite"
          data-avatar="{{ url_for('static', filename='img/photos/float-1.jpg') }}">

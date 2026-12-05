@@ -114,3 +114,15 @@ Work on one phase at a time. Tick boxes as you go, and get approval before start
 - [x] Admin-managed store nicknames (`app.store_aliases`, migration `005`), conflict checks, used by the store matcher only
 - [x] Tests (drift, nicknames, admin page, agent matching), `verify_security.sql` checks, ADR-0012
 
+# Tier 3 (review roadmap): order agreed 2026-12-05
+Phases: 1 better answers · 2 API tokens + MCP server · 3 scheduled reports & alerts (in-app) ·
+4 smarter conversations (resume after clarifying, Hindi/Telugu dates) · 5 config-driven domain.
+
+## Phase 16 — Better answers in chat (Tier 3, phase 1)
+- [x] CSV download of the result (formula-injection safe, UTF-8 BOM)
+- [x] Suggested follow-up questions (explain step `follow_ups`; demo mode uses similar examples)
+- [x] "Compare with the previous period" (server-built question with explicit date ranges)
+- [x] Pie charts for shares (falls back to bar for 2+ series)
+- [x] Saved questions (`app.saved_questions`, migration `006`, 20 per manager)
+- [x] History panel: past conversations (no rows stored), reopen and continue
+

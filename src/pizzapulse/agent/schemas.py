@@ -14,7 +14,7 @@ Intent = Literal["answerable", "ambiguous", "out_of_scope"]
 OutOfScopeReason = Literal[
     "none", "write_request", "personal_data", "unsupported_data", "small_talk", "not_store_data"
 ]
-ChartType = Literal["none", "line", "bar"]
+ChartType = Literal["none", "line", "bar", "pie"]
 
 
 def _object(properties: dict[str, Any]) -> dict[str, Any]:
@@ -62,11 +62,12 @@ EXPLAIN_SCHEMA = _object(
         "answer": {"type": "string"},
         "chart": _object(
             {
-                "type": {"type": "string", "enum": ["none", "line", "bar"]},
+                "type": {"type": "string", "enum": ["none", "line", "bar", "pie"]},
                 "x": {"type": "string"},
                 "y": _STRINGS,
             }
         ),
+        "follow_ups": _STRINGS,
     }
 )
 
@@ -107,6 +108,7 @@ class Explanation(_Strict):
 
     answer: str
     chart: Chart
+    follow_ups: tuple[str, ...] = ()
 
 
 NO_CHART = Chart(type="none", x="", y=())

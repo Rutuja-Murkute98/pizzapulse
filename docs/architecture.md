@@ -155,6 +155,14 @@ few-shot examples. Never SQL results, rows, or anything from `pii`.
 }
 ```
 
+### Tier 3 additions to the response
+`question` (the standalone question, used by "Save"), `follow_ups` (up to 3 suggested next
+questions from the explain step, plain text) and `compare_question` (the same question for this
+period and the one before it, with both ranges as explicit dates; only for one complete range of
+1-366 days). Saved questions: `GET/POST /api/saved`, `DELETE /api/saved/<id>` (20 per manager).
+History: `GET /api/conversations`, `GET /api/conversations/<id>` (own conversations only) and
+`POST /api/conversation/switch`.
+
 ### Live progress: `POST /api/chat/stream`
 
 Same request, checks and final body as `/api/chat`, sent as server-sent events
