@@ -44,6 +44,7 @@ order, then `roles.sql` again (it is idempotent) for any new grants and policies
 | `migrations/002_rate_limits.sql` | `app.rate_limit_events` (rate limits shared by all gunicorn workers) |
 | `migrations/003_feedback_learning.sql` | pgvector, `app.answer_feedback`, `app.learned_examples`, `app.example_embeddings`, chat-turn `standalone_question` / `assumptions` |
 | `migrations/004_rollups.sql` | summary tables `daily_store_sales`, `hourly_store_orders`, `daily_item_sales` (RLS) and `analytics.refresh_rollups()`; then run `python -m data.refresh_rollups` |
+| `migrations/005_store_aliases.sql` | `app.store_aliases` (store nicknames managed on `/admin/semantic`) |
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/001_signup_approval.sql
@@ -59,6 +60,10 @@ psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/003_feedback_learning
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/004_rollups.sql
+```
+
+```bash
+psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/005_store_aliases.sql
 ```
 
 ## Reset a dev database (destroys all data)

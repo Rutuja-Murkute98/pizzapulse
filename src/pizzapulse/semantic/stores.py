@@ -157,6 +157,54 @@ def match_store(
     return sorted(best.values(), key=lambda m: (-m.score, m.store_name))
 
 
+def alias_key(alias: str) -> str:
+    """Normalised form used to compare and de-duplicate aliases."""
+    key = normalise(alias)
+    return _strip_filler(key) or key
+
+
+def merge_aliases(
+    catalog_stores: Sequence[StoreAliases], extra: Iterable[tuple[str, str, str]]
+) -> list[StoreAliases]:
+    """``stores.yaml`` aliases plus extra ``(store_code, store_name, alias)`` rows (admin-added)."""
+    merged = {s.store_code: s for s in catalog_stores}
+    order = [s.store_code for s in catalog_stores]
+    for code, name, alias in extra:
+        current = merged.get(code)
+        if current is None:
+            merged[code] = StoreAliases(code, name, (name.lower(), alias))
+            order.append(code)
+        elif alias not in current.aliases:
+            merged[code] = StoreAliases(code, current.name, (*current.aliases, alias))
+    return [merged[c] for c in order]
+
+
+def check_new_alias(alias: str, store_code: str, stores: Sequence[StoreAliases]) -> str | None:
+    """Why ``alias`` can't be added for ``store_code`` (a message for the admin), or None."""
+    text = " ".join(alias.split())
+    if not 3 <= len(text) <= 40:
+        return "Nicknames must be 3 to 40 characters."
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .'&-]*", text):
+        return "Use letters, numbers, spaces and . ' & - only."
+    key = alias_key(text)
+    if not _strip_filler(normalise(text)):
+        return "That's only common words like 'store'; add something specific."
+    if is_all_stores_phrase(text):
+        return "That phrase already means 'all my stores'."
+    for store in stores:
+        for existing in (store.name, *store.aliases):
+            if alias_key(existing) == key:
+                if store.store_code == store_code:
+                    return f"'{existing}' is already a nickname of {store.name}."
+                return f"'{existing}' already refers to {store.name}."
+    rivals = [
+        m for m in match_store(text, stores) if m.store_code != store_code and m.score >= 0.95
+    ]
+    if rivals:
+        return f"Too close to {rivals[0].store_name} ('{rivals[0].alias}'); it would be ambiguous."
+    return None
+
+
 def _with_visible(
     catalog_stores: Sequence[StoreAliases], visible: Sequence[VisibleStore]
 ) -> list[StoreAliases]:

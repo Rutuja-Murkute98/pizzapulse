@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Protocol
 
 from psycopg_pool import ConnectionPool
@@ -11,6 +11,8 @@ from pizzapulse.agent import AgentResponse, Progress, Turn, create_agent
 from pizzapulse.config import Settings
 from pizzapulse.db import SafeExecutor, StoreScope, validate_sql
 from pizzapulse.semantic import ExampleSelector
+from pizzapulse.semantic.catalog import StoreAliases
+from pizzapulse.semantic.drift import DbColumn, fetch_columns
 
 
 class ChatBackend(Protocol):
@@ -38,6 +40,10 @@ class ChatBackend(Protocol):
         """True if the read-only database answers."""
         ...
 
+    def db_columns(self) -> list[DbColumn] | None:
+        """Columns the read-only role can see (for the schema check), or None if unavailable."""
+        ...
+
 
 class AgentBackend:
     """Production ``ChatBackend``: the LangGraph agent plus the read-only pool."""
@@ -48,9 +54,13 @@ class AgentBackend:
         readonly_pool: ConnectionPool,
         *,
         examples: ExampleSelector | None = None,
+        store_aliases: Callable[[], Sequence[StoreAliases]] | None = None,
     ) -> None:
         self.demo_mode = settings.llm.mode == "demo"
-        self._agent = create_agent(settings, readonly_pool, examples=examples)
+        self._pool = readonly_pool
+        self._agent = create_agent(
+            settings, readonly_pool, examples=examples, store_aliases=store_aliases
+        )
         self._executor = SafeExecutor(
             readonly_pool, max_rows=100, statement_timeout_ms=settings.safety.statement_timeout_ms
         )
@@ -75,3 +85,10 @@ class AgentBackend:
         except Exception:  # noqa: BLE001 - any failure means "not healthy"
             return False
         return True
+
+    def db_columns(self) -> list[DbColumn] | None:
+        try:
+            with self._pool.connection() as conn:
+                return fetch_columns(conn)
+        except Exception:  # noqa: BLE001 - the admin page just shows "unavailable"
+            return None

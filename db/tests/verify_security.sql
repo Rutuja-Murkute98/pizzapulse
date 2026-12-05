@@ -268,6 +268,14 @@ END $$;
 
 DO $$
 BEGIN
+    PERFORM 1 FROM app.store_aliases;
+    RAISE EXCEPTION 'FAIL readonly can read app.store_aliases';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot read app.store_aliases';
+END $$;
+
+DO $$
+BEGIN
     INSERT INTO analytics.special_days (day, name, day_type) VALUES ('2024-01-01', 'x', 'other');
     RAISE EXCEPTION 'FAIL readonly can INSERT';
 EXCEPTION WHEN insufficient_privilege THEN
@@ -466,6 +474,16 @@ BEGIN
     RAISE EXCEPTION 'FAIL app role can rewrite learned example SQL';
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'PASS app role cannot rewrite learned example SQL (only its status)';
+END $$;
+
+DO $$
+DECLARE n integer;
+BEGIN
+    INSERT INTO app.store_aliases (store_code, alias, alias_key) VALUES ('TST-A', 'test nick', 'test nick');
+    DELETE FROM app.store_aliases WHERE alias_key = 'test nick';
+    GET DIAGNOSTICS n = ROW_COUNT;
+    IF n <> 1 THEN RAISE EXCEPTION 'FAIL app role store alias round trip'; END IF;
+    RAISE NOTICE 'PASS app role can add and remove store nicknames';
 END $$;
 
 RESET ROLE;

@@ -8,6 +8,7 @@ including ``route``, which the graph uses to pick the next node.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
@@ -58,6 +59,7 @@ from pizzapulse.semantic import (
     resolve_date_phrase,
     resolve_stores,
 )
+from pizzapulse.semantic.catalog import StoreAliases
 from pizzapulse.semantic.dates import today_in
 from pizzapulse.semantic.retrieval import static_prompt_text
 
@@ -92,6 +94,8 @@ class AgentDeps:
     timezone: str = "Asia/Kolkata"
     # Few-shot example choice; None = keyword ranking over the catalog's examples.
     examples: ExampleSelector | None = None
+    # Store aliases incl. admin-added nicknames; None = the catalog's stores.yaml aliases.
+    store_aliases: Callable[[], Sequence[StoreAliases]] | None = None
 
 
 def _parse(model: type[BaseModel], data: dict[str, Any]) -> Any:
@@ -231,7 +235,8 @@ class AgentNodes:
         u = state["understanding"]
         visible = state["visible_stores"]
         names = [s.store_name for s in visible]
-        stores = resolve_stores(u.store_mentions, visible, self.deps.catalog.stores)
+        aliases = self.deps.store_aliases() if self.deps.store_aliases else self.deps.catalog.stores
+        stores = resolve_stores(u.store_mentions, visible, aliases)
         if stores.out_of_scope:
             return {
                 "route": "clarify",

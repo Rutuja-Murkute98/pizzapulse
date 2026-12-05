@@ -1,4 +1,4 @@
-"""Admin pages: sign-up requests and learned examples (admins never see store data)."""
+"""Admin pages: sign-ups, learned examples and the semantic layer (no store data)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,10 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 
 from pizzapulse.db import SQLValidationError, validate_sql
+from pizzapulse.semantic import load_catalog
+from pizzapulse.semantic.drift import compare
+from pizzapulse.semantic.stores import check_new_alias, merge_aliases
+from pizzapulse.web.aliases import AliasTakenError
 from pizzapulse.web.context import admin_required, current_manager, services
 from pizzapulse.web.forms import MAX_STORES, parse_store_ids
 from pizzapulse.web.security import csrf_token, csrf_valid
@@ -131,4 +135,85 @@ def decide_example(example_id: int) -> ResponseReturnValue:
         return back
     logger.info("learned example %s: %s by admin %s", example_id, status, admin.manager_id)
     flash(f"Example {status}.")
+    return back
+
+
+# ------------------------------------------------------------------------ semantic layer
+@bp.get("/admin/semantic")
+@admin_required
+def semantic() -> ResponseReturnValue:
+    """Read-only view of the semantic layer, a live schema check, and store nicknames."""
+    svc = services()
+    catalog = load_catalog()
+    columns = svc.backend.db_columns()
+    drift = compare(catalog, columns) if columns is not None else None
+    return render_template(
+        "semantic.html",
+        csrf=csrf_token(),
+        manager=current_manager(),
+        catalog=catalog,
+        drift=drift,
+        nicknames=svc.aliases.list_aliases() if svc.aliases is not None else None,
+        stores=svc.repository.store_directory(),
+    )
+
+
+@bp.post("/admin/semantic/aliases")
+@admin_required
+def add_alias() -> ResponseReturnValue:
+    """Add a store nickname (checked against every existing name and alias)."""
+    admin = current_manager()
+    assert admin is not None
+    back = redirect(url_for("admin.semantic") + "#nicknames")
+    svc = services()
+    if not csrf_valid(request.form.get("csrf")):
+        flash("Your session expired. Please try again.", "error")
+        return back
+    if svc.aliases is None:
+        flash("Store nicknames aren't available right now.", "error")
+        return back
+    codes = {s.store_code: s.store_name for s in svc.repository.store_directory()}
+    store_code = request.form.get("store_code", "")
+    alias = " ".join(request.form.get("alias", "").split())
+    if store_code not in codes:
+        flash("Choose a store.", "error")
+        return back
+    known = merge_aliases(
+        load_catalog().stores,
+        [(a.store_code, a.store_name, a.alias) for a in svc.aliases.list_aliases()],
+    )
+    problem = check_new_alias(alias, store_code, known)
+    if problem:
+        flash(problem, "error")
+        return back
+    try:
+        svc.aliases.add_alias(store_code, alias, admin.manager_id)
+    except AliasTakenError:
+        flash("That nickname already exists.", "error")
+        return back
+    if svc.alias_cache is not None:
+        svc.alias_cache.invalidate()
+    logger.info("store nickname added: %r -> %s by admin %s", alias, store_code, admin.manager_id)
+    flash(f"'{alias}' now means {codes[store_code]}.")
+    return back
+
+
+@bp.post("/admin/semantic/aliases/<int:alias_id>/delete")
+@admin_required
+def delete_alias(alias_id: int) -> ResponseReturnValue:
+    """Remove an admin-added store nickname."""
+    admin = current_manager()
+    assert admin is not None
+    back = redirect(url_for("admin.semantic") + "#nicknames")
+    svc = services()
+    if not csrf_valid(request.form.get("csrf")):
+        flash("Your session expired. Please try again.", "error")
+        return back
+    if svc.aliases is None or not svc.aliases.delete_alias(alias_id):
+        flash("That nickname was already removed.", "error")
+        return back
+    if svc.alias_cache is not None:
+        svc.alias_cache.invalidate()
+    logger.info("store nickname %s removed by admin %s", alias_id, admin.manager_id)
+    flash("Nickname removed.")
     return back
