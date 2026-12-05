@@ -21,13 +21,14 @@ from pizzapulse.config import ConfigError, Settings, load_settings
 from pizzapulse.db import create_readonly_pool
 from pizzapulse.learning import LearningStore, PgLearningStore, create_selector
 from pizzapulse.semantic import load_catalog
-from pizzapulse.web import admin, api, auth, pages
+from pizzapulse.web import account, admin, api, api_v1, auth, pages
 from pizzapulse.web.aliases import AliasStore, CachedAliases, PgAliasStore
 from pizzapulse.web.backend import AgentBackend, ChatBackend
 from pizzapulse.web.context import EXTENSION_KEY, AppServices
 from pizzapulse.web.ratelimit import Limiter, PgRateLimiter
 from pizzapulse.web.repository import PgRepository, Repository
 from pizzapulse.web.security import RateLimiter, add_security_headers
+from pizzapulse.web.tokens import PgTokenStore, TokenStore
 
 logger = logging.getLogger("pizzapulse.web")
 
@@ -71,6 +72,7 @@ def create_app(
     backend: ChatBackend | None = None,
     learning: LearningStore | None = None,
     aliases: AliasStore | None = None,
+    tokens: TokenStore | None = None,
     testing: bool = False,
 ) -> Flask:
     """Build the Flask app. Pools are created unless fakes are injected."""
@@ -106,6 +108,8 @@ def create_app(
         learning = PgLearningStore(app_pool)
     if aliases is None and app_pool is not None:
         aliases = PgAliasStore(app_pool)
+    if tokens is None and app_pool is not None:
+        tokens = PgTokenStore(app_pool)
     catalog = load_catalog()
     alias_cache = CachedAliases(catalog.stores, aliases) if aliases is not None else None
     if backend is None:
@@ -126,11 +130,14 @@ def create_app(
         learning=learning,
         aliases=aliases,
         alias_cache=alias_cache,
+        tokens=tokens,
     )
     app.register_blueprint(auth.bp)
     app.register_blueprint(pages.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(account.bp)
+    app.register_blueprint(api_v1.bp)
     _register_hooks(app)
     if backend.demo_mode:
         logger.warning("LLM_MODE=demo: answers come from built-in example queries, not Claude")

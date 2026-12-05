@@ -15,6 +15,7 @@ from pizzapulse.web.aliases import AliasStore, CachedAliases
 from pizzapulse.web.backend import ChatBackend
 from pizzapulse.web.ratelimit import Limiter
 from pizzapulse.web.repository import Manager, Repository
+from pizzapulse.web.tokens import TokenStore
 
 EXTENSION_KEY = "pizzapulse"
 
@@ -30,6 +31,7 @@ class AppServices:
     learning: LearningStore | None = None  # feedback + learned examples (None: feature off)
     aliases: AliasStore | None = None  # admin-managed store nicknames (None: feature off)
     alias_cache: CachedAliases | None = None  # the agent's merged aliases (reloaded on change)
+    tokens: TokenStore | None = None  # personal API tokens for /api/v1 (None: feature off)
 
 
 def services() -> AppServices:

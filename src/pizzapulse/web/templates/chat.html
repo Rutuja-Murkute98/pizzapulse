@@ -37,6 +37,7 @@
             <span>@{{ manager.username }}</span>
           </div>
           <a class="menu-item" href="{{ url_for('auth.change_password') }}">Change password</a>
+          <a class="menu-item" href="{{ url_for('account.tokens') }}">API tokens</a>
           <form method="post" action="{{ url_for('auth.logout') }}">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <button type="submit" class="menu-item danger">Sign out</button>
