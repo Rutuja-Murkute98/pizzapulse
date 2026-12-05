@@ -100,3 +100,11 @@ Work on one phase at a time. Tick boxes as you go, and get approval before start
 - [x] Caddy: no compression and immediate flush for the stream; proxy notes in `docs/deployment.md`
 - [ ] Stream the explanation text token by token (small gain: explain is the shortest step)
 
+## Phase 14 — Faster queries (Tier 2, phase 3)
+- [x] Summary tables `daily_store_sales`, `hourly_store_orders`, `daily_item_sales` with RLS (migration `004`)
+- [x] `analytics.refresh_rollups()` (owner only); refreshed by `data.load`; `python -m data.refresh_rollups --days N`
+- [x] Agent told which dates the summary tables cover; glossary rule + 3 examples; allowlist + `tables.yaml`
+- [x] Per-process result cache keyed by SQL + store scope (`RESULT_CACHE_TTL_S`, default 60 s)
+- [x] Tests: summaries equal raw data, scope, cache behaviour; `verify_security.sql` checks; ADR-0011
+- [ ] Measure latency before/after with the Claude evals (needs an API key)
+

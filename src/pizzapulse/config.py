@@ -70,6 +70,8 @@ class SafetySettings:
     max_rows: int
     max_sql_length: int
     agent_max_retries: int
+    result_cache_ttl_s: int = 60  # reuse a result for the same SQL + stores; 0 = off
+    result_cache_entries: int = 256
 
 
 # Agent steps that classify or summarise (no SQL writing): they can run on a cheaper model.
@@ -211,6 +213,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_rows=r.integer("SQL_MAX_ROWS", 500, 1, 10000),
         max_sql_length=r.integer("SQL_MAX_LENGTH", 10000, 100, 100000),
         agent_max_retries=r.integer("AGENT_MAX_RETRIES", 3, 1, 10),
+        result_cache_ttl_s=r.integer("RESULT_CACHE_TTL_S", 60, 0, 3600),
+        result_cache_entries=r.integer("RESULT_CACHE_ENTRIES", 256, 1, 10000),
     )
     if database.readonly_user and database.readonly_user == database.app_user:
         r.errors.append("DB_READONLY_USER and DB_APP_USER must be different roles")

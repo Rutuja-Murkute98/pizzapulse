@@ -13,6 +13,7 @@ from pizzapulse.semantic import load_catalog
 
 IST = ZoneInfo("Asia/Kolkata")
 NOW = datetime(2026, 11, 15, 16, 0, tzinfo=IST)  # Sunday 15 Nov 2026
+SUMMARY_THROUGH = date(2026, 11, 14)  # summary tables hold complete days only
 STORES = [
     (1, "HYD-BJH", "Banjara Hills"),
     (2, "HYD-JBH", "Jubilee Hills"),
@@ -95,6 +96,8 @@ class FakeExecutor:
             return result(("store_id", "store_code", "store_name"), rows, query.sql)
         if "FROM special_days" in query.sql:
             return result(("name", "day"), SPECIAL, query.sql)
+        if "AS summary_through" in query.sql:
+            return result(("summary_through",), [(SUMMARY_THROUGH,)], query.sql)
         self.queries.append((query.sql, scope))
         if self.handler is None:
             raise AssertionError(f"unexpected query: {query.sql}")

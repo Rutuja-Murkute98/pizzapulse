@@ -91,6 +91,9 @@ INSERT INTO app.managers (manager_id, username, display_name, password_hash, man
 VALUES (9001, 'test_manager_a', 'Test Manager A', 'not-a-real-hash', 'store_manager');
 INSERT INTO app.manager_stores (manager_id, store_id) VALUES (9001, 9001);
 
+-- Summary tables for the fixture day only (rolled back with everything else)
+SELECT analytics.refresh_rollups(DATE '2024-06-01', DATE '2024-06-02');
+
 -- Generated IST columns
 DO $$
 DECLARE d date; h smallint;
@@ -168,6 +171,15 @@ BEGIN
     SELECT count(*) INTO n FROM analytics.menu_items WHERE menu_item_id = 9001;
     IF n <> 1 THEN RAISE EXCEPTION 'FAIL menu_items should be visible, got %', n; END IF;
 
+    SELECT count(*) INTO n FROM analytics.daily_store_sales WHERE order_date_ist = DATE '2024-06-01';
+    IF n <> 1 THEN RAISE EXCEPTION 'FAIL daily_store_sales: expected 1 row (store A), got %', n; END IF;
+    SELECT count(*) INTO n FROM analytics.hourly_store_orders WHERE order_date_ist = DATE '2024-06-01';
+    IF n <> 2 THEN RAISE EXCEPTION 'FAIL hourly_store_orders: expected 2 (A at 13h, 20h), got %', n; END IF;
+    SELECT coalesce(sum(quantity), 0) INTO n FROM analytics.daily_item_sales
+    WHERE order_date_ist = DATE '2024-06-01';
+    IF n <> 3 THEN RAISE EXCEPTION 'FAIL daily_item_sales: expected 3 units at A, got %', n; END IF;
+    SELECT count(*) INTO n FROM analytics.daily_store_sales WHERE store_id = 9002;
+    IF n <> 0 THEN RAISE EXCEPTION 'FAIL summary tables leaked % rows of store B', n; END IF;
     RAISE NOTICE 'PASS scope = A: every store-owned table shows only store A';
 END $$;
 
@@ -212,6 +224,22 @@ BEGIN
     RAISE EXCEPTION 'FAIL readonly can read app.rate_limit_events';
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'PASS readonly cannot read app.rate_limit_events';
+END $$;
+
+DO $$
+BEGIN
+    PERFORM analytics.refresh_rollups(NULL, NULL);
+    RAISE EXCEPTION 'FAIL readonly can run refresh_rollups';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot run refresh_rollups';
+END $$;
+
+DO $$
+BEGIN
+    DELETE FROM analytics.daily_store_sales;
+    RAISE EXCEPTION 'FAIL readonly can change summary tables';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot change summary tables';
 END $$;
 
 DO $$

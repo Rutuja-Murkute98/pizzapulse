@@ -9,6 +9,7 @@ business data; festival and sports dates are approximate.
 | `patterns.py` | Pure demand functions (weekday, hour, season, festivals, rain, promos, ramp-up) |
 | `generate.py` | Writes CSVs + `manifest.json` into `data/generated/` (git-ignored) |
 | `load.py` | Loads the CSVs into Postgres with `COPY`, in one transaction |
+| `refresh_rollups.py` | Rebuilds the summary tables (`data.load` does this after every load) |
 | `sanity.py` | Integrity rules, realism ranges and distribution reports |
 
 ## Run it

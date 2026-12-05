@@ -113,6 +113,10 @@ The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
 While an answer is being worked out, the chat shows the step in progress ("Writing the
 SQL…", "Running it on your stores' data…"), streamed from `POST /api/chat/stream`.
 
+Common totals (per store and day, hour, or menu item) are answered from pre-computed
+summary tables with the same per-store access rules, and repeated questions are served from a
+60-second result cache ([ADR-0011](docs/adr/0011-summary-tables-and-result-cache.md)).
+
 ## Learning from feedback
 
 Managers can mark each answer 👍 or 👎. A 👍 proposes the question and its SQL as a new

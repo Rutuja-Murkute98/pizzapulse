@@ -7,6 +7,7 @@ Typical use::
     masked = mask_result(result.columns, result.rows)
 """
 
+from pizzapulse.db.cache import CachingExecutor
 from pizzapulse.db.executor import (
     DatabaseUnavailableError,
     QueryExecutionError,
@@ -21,6 +22,7 @@ from pizzapulse.db.pool import create_readonly_pool
 from pizzapulse.db.validator import SQLValidationError, ValidatedQuery, validate_sql
 
 __all__ = [
+    "CachingExecutor",
     "DatabaseUnavailableError",
     "MaskedResult",
     "QueryExecutionError",

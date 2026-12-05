@@ -70,6 +70,7 @@ class AgentState(TypedDict, total=False):
     # load_context
     visible_stores: list[VisibleStore]
     special_days: dict[str, list[date]]
+    summary_through: date | None  # last IST day in the summary tables (None: don't use them)
 
     # understand / resolve
     understanding: Understanding

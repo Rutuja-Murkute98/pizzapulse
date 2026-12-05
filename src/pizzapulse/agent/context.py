@@ -78,6 +78,7 @@ def generation_context(
     store_filter: Sequence[VisibleStore],
     date_ranges: Sequence[DateRange],
     default_range: DateRange,
+    summary_through: date | None = None,
 ) -> str:
     """The <context> block shared by the generate and repair steps."""
     lines = [today, "The manager's stores (the database already limits queries to these):"]
@@ -93,7 +94,23 @@ def generation_context(
     else:
         lines.append("No dates were given. If the question needs a period, use the default:")
         lines.append(_range_line("default period (last 30 complete days)", default_range))
+    lines.append(summary_line(summary_through))
     return "<context>\n" + "\n".join(lines) + "\n</context>"
+
+
+SUMMARY_TABLES = "daily_store_sales, hourly_store_orders, daily_item_sales"
+
+
+def summary_line(summary_through: date | None) -> str:
+    """Which date ranges the summary tables can answer (exclusive end, like the ranges)."""
+    if summary_through is None:
+        return f"Summary tables ({SUMMARY_TABLES}): not available - use orders / order_items."
+    end = summary_through + timedelta(days=1)
+    return (
+        f"Summary tables ({SUMMARY_TABLES}) cover dates before {end.isoformat()}. Prefer them "
+        f"when the date range ends on or before {end.isoformat()} (exclusive end); otherwise "
+        "use orders / order_items."
+    )
 
 
 def generate_message(

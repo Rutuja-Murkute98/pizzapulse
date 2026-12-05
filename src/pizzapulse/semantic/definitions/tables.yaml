@@ -123,6 +123,47 @@ tables:
       promised_minutes: {type: smallint, description: Promised delivery time (30). Late = took longer than this.}
       customer_rating: {type: smallint, description: Customer rating 1-5; NULL if not rated.}
 
+  daily_store_sales:
+    description: >-
+      Summary table: one row per store per IST day, pre-computed from orders. Gives the same
+      numbers as the orders table, much faster. Covers only the days stated in the context.
+    columns:
+      store_id: {type: integer, description: The store.}
+      order_date_ist: {type: date, description: IST business date.}
+      completed_orders: {type: integer, description: Completed orders that day (= metric order_count).}
+      cancelled_orders: {type: integer, description: Cancelled orders that day.}
+      gross_sales: {type: numeric, description: Item value of completed orders before discounts (= gross_sales).}
+      discounts: {type: numeric, description: Discounts on completed orders (= discount_given).}
+      revenue: {type: numeric, description: "Revenue of completed orders: gross_sales - discounts (= revenue)."}
+      amount_collected: {type: numeric, description: Paid incl. GST and delivery fees, completed orders (= amount_collected).}
+      delivery_orders: {type: integer, description: Completed delivery orders.}
+      takeaway_orders: {type: integer, description: Completed takeaway orders.}
+      dine_in_orders: {type: integer, description: Completed dine-in orders.}
+
+  hourly_store_orders:
+    description: >-
+      Summary table: one row per store, IST day and hour that had orders. For busiest-hour,
+      lunch / dinner and time-of-day questions. Covers only the days stated in the context.
+    columns:
+      store_id: {type: integer, description: The store.}
+      order_date_ist: {type: date, description: IST business date.}
+      order_hour_ist: {type: smallint, description: Hour of day in IST (0-23).}
+      completed_orders: {type: integer, description: Completed orders in that hour.}
+      cancelled_orders: {type: integer, description: Cancelled orders in that hour.}
+      revenue: {type: numeric, description: Revenue of completed orders in that hour.}
+
+  daily_item_sales:
+    description: >-
+      Summary table: units and line value per store, IST day and menu item, completed orders
+      only. For best-sellers, pizzas sold and product trends. Covers only the days stated in
+      the context.
+    columns:
+      store_id: {type: integer, description: The store.}
+      order_date_ist: {type: date, description: IST business date.}
+      menu_item_id: {type: integer, description: The menu item (join menu_items for name, category, size).}
+      quantity: {type: integer, description: Units sold (= items_sold; with category pizza = pizzas_sold).}
+      item_revenue: {type: numeric, description: Line value before order discounts (= item_revenue).}
+
 relationships:
   - orders.store_id = stores.store_id
   - orders.customer_id = customers.customer_id
@@ -133,3 +174,6 @@ relationships:
   - deliveries.rider_staff_id = staff.staff_id
   - staff.store_id = stores.store_id
   - promotions.store_id = stores.store_id
+  - daily_store_sales.store_id = stores.store_id
+  - hourly_store_orders.store_id = stores.store_id
+  - daily_item_sales (store_id, menu_item_id) = stores.store_id, menu_items.menu_item_id

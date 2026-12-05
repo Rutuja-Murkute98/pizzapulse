@@ -7,6 +7,8 @@ rules:
   - The database already restricts every query to the manager's own stores. Only add a store_id filter when the question names a specific store (its store_id is given to you).
   - Join order_items and deliveries to orders on BOTH order_id and store_id.
   - Use the metric formulas exactly as defined; do not invent other definitions.
+  - Summary tables (daily_store_sales, hourly_store_orders, daily_item_sales) give the same numbers as orders / order_items for whole days, much faster. Prefer them when the date range is covered (see the context line about summary tables) and the question only needs their columns; use orders / order_items for anything else (channel, payment, promotions, customers, deliveries, single orders) or for dates they don't cover.
+  - With summary tables, average order value = ROUND(SUM(revenue) / NULLIF(SUM(completed_orders), 0), 2) (never average the daily values).
   - Round money to 2 decimals and percentages to 2 decimals; compute percentages as 100.0 * part / NULLIF(whole, 0).
   - For "top" / "best" / "most" questions use ORDER BY ... DESC with a LIMIT (default 10).
   - Name every output column clearly (e.g. AS revenue, AS pizzas_sold, AS store_name).
