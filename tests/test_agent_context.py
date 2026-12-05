@@ -38,8 +38,9 @@ def test_prompts_name_every_schema_field() -> None:
         assert f"`{field}`" in understand or field in ("intent",)
     for field in SQL_SCHEMA["properties"]:
         assert field in load_prompt("generate_sql") and field in load_prompt("repair_sql")
-    assert "## answer" in load_prompt("explain") and "## chart" in load_prompt("explain")
-    assert set(EXPLAIN_SCHEMA["properties"]) == {"answer", "chart"}
+    explain = load_prompt("explain")
+    assert "## answer" in explain and "## chart" in explain and "## follow_ups" in explain
+    assert set(EXPLAIN_SCHEMA["properties"]) == {"answer", "chart", "follow_ups"}
 
 
 def test_escape() -> None:

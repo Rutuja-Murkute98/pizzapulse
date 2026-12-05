@@ -128,7 +128,66 @@
     });
     wrap.appendChild(table);
     details.appendChild(wrap);
+    const actions = make("div", "sql-actions");
+    const download = make("button", "btn btn-ghost btn-small", "Download CSV");
+    download.type = "button";
+    download.addEventListener("click", () => downloadCsv(columns, rows));
+    actions.appendChild(download);
+    details.appendChild(actions);
     return details;
+  }
+
+  // CSV of every returned row. Cells that a spreadsheet would run as a formula are prefixed
+  // with an apostrophe (CSV injection), and a BOM makes Excel read ₹ and Telugu text correctly.
+  function csvCell(value) {
+    if (value === null || value === undefined) return "";
+    let text = String(value);
+    if (typeof value !== "number" && /^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  function downloadCsv(columns, rows) {
+    const lines = [columns.map(csvCell).join(",")].concat(rows.map((r) => r.map(csvCell).join(",")));
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+    link.href = URL.createObjectURL(blob);
+    link.download = `pizzapulse-${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  // Suggested follow-ups, "compare with the previous period" and "save this question".
+  function renderNextSteps(data) {
+    const box = make("div", "next-steps");
+    (data.follow_ups || []).forEach((q) => {
+      const chip = make("button", "chip chip-small", q);
+      chip.type = "button";
+      chip.addEventListener("click", () => { if (!button.disabled) ask(q); });
+      box.appendChild(chip);
+    });
+    if (data.compare_question) {
+      const compare = make("button", "chip chip-small chip-compare", "Compare with the previous period");
+      compare.type = "button";
+      compare.addEventListener("click", () => { if (!button.disabled) ask(data.compare_question); });
+      box.appendChild(compare);
+    }
+    if (data.question) {
+      const save = make("button", "btn btn-ghost btn-small save-btn", "☆ Save question");
+      save.type = "button";
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        const res = await post("/api/saved", { question: data.question });
+        let body = null;
+        try { body = await res.json(); } catch (_) { /* ignore */ }
+        save.textContent = res.ok ? "★ Saved" : (body && body.message) || "Couldn't save";
+        if (!res.ok) save.disabled = false;
+      });
+      box.appendChild(save);
+    }
+    return box.childElementCount ? box : null;
   }
 
   function renderSql(sql) {
@@ -177,6 +236,10 @@
       card.appendChild(renderTable(data.columns, data.rows, data.truncated));
     }
     if (data.sql) card.appendChild(renderSql(data.sql));
+    if (data.status === "answered") {
+      const next = renderNextSteps(data);
+      if (next) card.appendChild(next);
+    }
     if (data.turn_id && data.status === "answered") card.appendChild(renderFeedback(data.turn_id));
     scrollDown();
   }
@@ -234,6 +297,129 @@
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
       body: JSON.stringify(body || {}),
+    });
+  }
+
+  async function getJson(url) {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
+
+  // ---------------------------------------------------------------- history panel
+  const panel = document.getElementById("history");
+  const panelButton = document.getElementById("history-btn");
+  const savedList = document.getElementById("saved-list");
+  const conversationList = document.getElementById("conversation-list");
+
+  function setPanel(open) {
+    if (!panel) return;
+    panel.hidden = !open;
+    panelButton.setAttribute("aria-expanded", String(open));
+    if (open) loadHistory();
+  }
+
+  function emptyItem(text) {
+    return make("li", "history-empty", text);
+  }
+
+  async function loadHistory() {
+    savedList.replaceChildren(emptyItem("Loading…"));
+    conversationList.replaceChildren(emptyItem("Loading…"));
+    try {
+      const [saved, convs] = await Promise.all([getJson("/api/saved"), getJson("/api/conversations")]);
+      renderSaved(saved.items);
+      renderConversations(convs.items, convs.current);
+    } catch (_) {
+      savedList.replaceChildren(emptyItem("Couldn't load your history."));
+      conversationList.replaceChildren();
+    }
+  }
+
+  function renderSaved(items) {
+    savedList.replaceChildren();
+    if (!items.length) {
+      savedList.appendChild(emptyItem("Nothing saved yet. Use “☆ Save question” under an answer."));
+      return;
+    }
+    items.forEach((item) => {
+      const li = make("li", "history-item");
+      const open = make("button", "history-link", item.question);
+      open.type = "button";
+      open.addEventListener("click", () => { setPanel(false); if (!button.disabled) ask(item.question); });
+      const remove = make("button", "history-remove", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove saved question: ${item.question}`);
+      remove.addEventListener("click", async () => {
+        const res = await fetch(`/api/saved/${item.id}`, {
+          method: "DELETE", credentials: "same-origin", headers: { "X-CSRF-Token": csrf },
+        });
+        if (res.ok) li.remove();
+        if (!savedList.childElementCount) renderSaved([]);
+      });
+      li.append(open, remove);
+      savedList.appendChild(li);
+    });
+  }
+
+  const dateTime = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+  function renderConversations(items, current) {
+    conversationList.replaceChildren();
+    if (!items.length) {
+      conversationList.appendChild(emptyItem("No conversations yet."));
+      return;
+    }
+    items.forEach((c) => {
+      const li = make("li", "history-item" + (c.id === current ? " current" : ""));
+      const open = make("button", "history-link");
+      open.type = "button";
+      open.append(make("span", "history-title", c.title),
+        make("span", "history-meta", `${dateTime.format(new Date(c.last_at))} · ${c.turns} question${c.turns === 1 ? "" : "s"}`));
+      open.addEventListener("click", () => openConversation(c.id));
+      li.appendChild(open);
+      conversationList.appendChild(li);
+    });
+  }
+
+  // Show a past conversation (questions and short answers; result rows are never stored) and
+  // continue it, so follow-up questions see its turns.
+  async function openConversation(id) {
+    try {
+      const data = await getJson(`/api/conversations/${encodeURIComponent(id)}`);
+      const res = await post("/api/conversation/switch", { conversation_id: id });
+      if (!res.ok) throw new Error(String(res.status));
+      setPanel(false);
+      messages.replaceChildren();
+      data.turns.forEach((t) => {
+        addUser(t.question);
+        const row = make("div", "row bot");
+        const avatar = make("div", "mini-avatar");
+        avatar.appendChild(pizzaImg(26));
+        const card = make("div", `msg-bot status-${t.status} past`);
+        card.appendChild(make("p", "msg-answer", t.answer || "(no answer)"));
+        const note = make("div", "past-note");
+        note.append(make("span", "", `Answered ${dateTime.format(new Date(t.at))}.`));
+        const again = make("button", "chip chip-small", "Ask again for the data");
+        again.type = "button";
+        again.addEventListener("click", () => { if (!button.disabled) ask(t.question); });
+        note.appendChild(again);
+        card.appendChild(note);
+        row.append(avatar, card);
+        messages.appendChild(row);
+      });
+      scrollDown();
+      input.focus();
+    } catch (_) {
+      conversationList.prepend(emptyItem("Couldn't open that conversation."));
+    }
+  }
+
+  if (panel && panelButton) {
+    panelButton.addEventListener("click", () => setPanel(panel.hidden));
+    document.getElementById("history-close").addEventListener("click", () => setPanel(false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !panel.hidden) setPanel(false);
     });
   }
 

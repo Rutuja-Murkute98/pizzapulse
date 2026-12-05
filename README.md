@@ -110,6 +110,11 @@ docker compose --profile seed run --rm seed
 The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
 [`docs/deployment.md`](docs/deployment.md).
 
+Each answer can be downloaded as CSV, comes with 2-3 suggested follow-up questions and a
+"Compare with the previous period" button, and can be saved for one-click reuse. The clock
+button opens saved questions and past conversations (questions and short answers; result rows
+are never stored), and any past conversation can be continued.
+
 While an answer is being worked out, the chat shows the step in progress ("Writing the
 SQL…", "Running it on your stores' data…"), streamed from `POST /api/chat/stream`.
 

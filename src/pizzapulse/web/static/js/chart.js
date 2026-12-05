@@ -1,4 +1,4 @@
-/* Tiny SVG line/bar charts for query results. No dependencies; colours come from CSS tokens. */
+/* Tiny SVG line/bar/pie charts for query results. No dependencies; colours come from CSS tokens. */
 (function () {
   "use strict";
 
@@ -36,7 +36,43 @@
    * spec: {type: "line"|"bar", x: column, y: [columns]}; columns: names; rows: arrays.
    * Returns false if the data can't be charted.
    */
+  // Share of a whole: up to 7 slices plus "Other". Needs one positive numeric column.
+  function renderPie(container, spec, columns, rows) {
+    const xi = columns.indexOf(spec.x), yi = columns.indexOf((spec.y || [])[0]);
+    if (xi < 0 || yi < 0 || rows.length < 2) return false;
+    let parts = rows.map((r) => [label(r[xi]), Number(r[yi])]).filter(([, v]) => Number.isFinite(v) && v > 0);
+    if (parts.length < 2) return false;
+    parts.sort((a, b) => b[1] - a[1]);
+    if (parts.length > 8) {
+      const rest = parts.slice(7).reduce((sum, [, v]) => sum + v, 0);
+      parts = parts.slice(0, 7).concat([["Other", rest]]);
+    }
+    const total = parts.reduce((sum, [, v]) => sum + v, 0);
+    const cx = 130, cy = 130, r = 110;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `pie chart of ${spec.y[0]} by ${spec.x}` });
+    let angle = -Math.PI / 2;
+    parts.forEach(([name, v], i) => {
+      const share = v / total, end = angle + share * 2 * Math.PI;
+      const large = share > 0.5 ? 1 : 0;
+      const p = (a) => `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
+      const d = share >= 0.9999
+        ? `M ${cx - r},${cy} a ${r},${r} 0 1,0 ${2 * r},0 a ${r},${r} 0 1,0 ${-2 * r},0`
+        : `M ${cx},${cy} L ${p(angle)} A ${r},${r} 0 ${large},1 ${p(end)} Z`;
+      const slice = el("path", { d, class: `slice slice-${i}` }, svg);
+      el("title", {}, slice).textContent = `${name}: ${v.toLocaleString("en-IN")} (${(share * 100).toFixed(1)}%)`;
+      const ly = 28 + i * 27;
+      el("rect", { x: 290, y: ly - 11, width: 12, height: 12, rx: 3, class: `slice-${i}` }, svg);
+      el("text", { x: 310, y: ly, class: "axis-label pie-label" }, svg)
+        .textContent = `${name} · ${(share * 100).toFixed(1)}%`;
+      angle = end;
+    });
+    container.appendChild(svg);
+    return true;
+  }
+
   function render(container, spec, columns, rows) {
+    if (spec.type === "pie") return renderPie(container, spec, columns, rows);
     const xi = columns.indexOf(spec.x);
     let yis = (spec.y || []).map((c) => columns.indexOf(c)).filter((i) => i >= 0).slice(0, 2);
     if (xi < 0 || !yis.length || rows.length < 2) return false;

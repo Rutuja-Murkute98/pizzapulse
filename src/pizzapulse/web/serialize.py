@@ -32,6 +32,7 @@ def chat_response(
     return {
         "request_id": response.request_id,
         "turn_id": turn_id,
+        "question": response.standalone_question,
         "status": response.status,
         "answer": response.answer,
         "sql": response.sql,
@@ -44,6 +45,8 @@ def chat_response(
             if chart is not None and chart.type != "none"
             else None
         ),
+        "follow_ups": list(response.follow_ups),
+        "compare_question": compare_question(response),
         "demo_mode": demo_mode,
         "usage": {
             "llm_calls": len(response.usage),
@@ -52,3 +55,29 @@ def chat_response(
             "cache_read_tokens": sum(u.cache_read_tokens for u in response.usage),
         },
     }
+
+
+MAX_COMPARE_DAYS = 366
+
+
+def compare_question(response: AgentResponse) -> str | None:
+    """The same question for this period and the one just before it, or None.
+
+    Offered only for answered questions over exactly one complete date range (not "today so
+    far" and not all-time). Both ranges are written as explicit dates, so the date resolver
+    reads them exactly as shown and nothing is left to the model's interpretation.
+    """
+    if response.status != "answered" or len(response.periods) != 1:
+        return None
+    period = response.periods[0]
+    days = (period.end - period.start).days
+    if period.partial or not 1 <= days <= MAX_COMPARE_DAYS:
+        return None
+    question = (response.standalone_question or "").strip().rstrip("?.! ")
+    if not question:
+        return None
+    prev_start = period.start - timedelta(days=days)
+    return (
+        f"{question}? Compare from {period.start.isoformat()} to {period.last_day.isoformat()}, "
+        f"and from {prev_start.isoformat()} to {(period.start - timedelta(days=1)).isoformat()}."
+    )

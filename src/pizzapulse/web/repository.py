@@ -59,6 +59,43 @@ class PendingRequest:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class SavedQuestion:
+    """A question a manager saved for one-click reuse."""
+
+    saved_id: int
+    question: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ConversationSummary:
+    """One past conversation in the history panel."""
+
+    conversation_id: str
+    title: str  # the first question asked
+    last_at: datetime
+    turns: int
+
+
+@dataclass(frozen=True)
+class PastTurn:
+    """One exchange of a past conversation (never any result rows)."""
+
+    question: str
+    status: str
+    answer_summary: str
+    created_at: datetime
+
+
+MAX_SAVED_QUESTIONS = 20
+
+
+def question_key(question: str) -> str:
+    """Normalised question for de-duplicating saved questions."""
+    return " ".join(question.lower().split())
+
+
 class UsernameTakenError(ValueError):
     """The username is already in use (case-insensitive)."""
 
@@ -132,6 +169,28 @@ class Repository(Protocol):
         assumptions: Sequence[str] = (),
     ) -> int | None:
         """Store one exchange (never any result rows). Returns its turn id."""
+        ...
+
+    def saved_questions(self, manager_id: int) -> list[SavedQuestion]:
+        """The manager's saved questions, newest first."""
+        ...
+
+    def save_question(self, manager_id: int, question: str) -> SavedQuestion | None:
+        """Save a question (or return the existing one); None when the limit is reached."""
+        ...
+
+    def delete_saved_question(self, manager_id: int, saved_id: int) -> bool:
+        """Remove one of the manager's saved questions."""
+        ...
+
+    def conversations(self, manager_id: int, limit: int) -> list[ConversationSummary]:
+        """The manager's most recent conversations, newest first."""
+        ...
+
+    def conversation_turns(
+        self, manager_id: int, conversation_id: str, limit: int
+    ) -> list[PastTurn]:
+        """The turns of one of the manager's conversations, oldest first (empty if not theirs)."""
         ...
 
     def ping(self) -> bool:
@@ -299,6 +358,69 @@ class PgRepository:
                 ),
             ).fetchone()
         return int(row[0]) if row else None
+
+    def saved_questions(self, manager_id: int) -> list[SavedQuestion]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT saved_id, question, created_at FROM app.saved_questions "
+                "WHERE manager_id = %s ORDER BY created_at DESC, saved_id DESC",
+                (manager_id,),
+            ).fetchall()
+        return [SavedQuestion(int(i), str(q), c) for i, q, c in rows]
+
+    def save_question(self, manager_id: int, question: str) -> SavedQuestion | None:
+        text = " ".join(question.split())[:1000]
+        key = question_key(text)
+        with self._pool.connection() as conn, conn.transaction():
+            existing = conn.execute(
+                "SELECT saved_id, question, created_at FROM app.saved_questions "
+                "WHERE manager_id = %s AND question_key = %s",
+                (manager_id, key),
+            ).fetchone()
+            if existing:
+                return SavedQuestion(int(existing[0]), str(existing[1]), existing[2])
+            row = conn.execute(
+                "INSERT INTO app.saved_questions (manager_id, question, question_key) "
+                "SELECT %s, %s, %s WHERE (SELECT count(*) FROM app.saved_questions "
+                "                         WHERE manager_id = %s) < %s "
+                "ON CONFLICT (manager_id, question_key) DO NOTHING "
+                "RETURNING saved_id, question, created_at",
+                (manager_id, text, key, manager_id, MAX_SAVED_QUESTIONS),
+            ).fetchone()
+        return SavedQuestion(int(row[0]), str(row[1]), row[2]) if row else None
+
+    def delete_saved_question(self, manager_id: int, saved_id: int) -> bool:
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                "DELETE FROM app.saved_questions WHERE saved_id = %s AND manager_id = %s "
+                "RETURNING saved_id",
+                (saved_id, manager_id),
+            ).fetchone()
+        return row is not None
+
+    def conversations(self, manager_id: int, limit: int) -> list[ConversationSummary]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT conversation_id::text, "
+                "       (array_agg(question ORDER BY created_at, turn_id))[1], "
+                "       max(created_at), count(*) "
+                "FROM app.chat_turns WHERE manager_id = %s "
+                "GROUP BY conversation_id ORDER BY max(created_at) DESC LIMIT %s",
+                (manager_id, limit),
+            ).fetchall()
+        return [ConversationSummary(str(c), str(t), last, int(n)) for c, t, last, n in rows]
+
+    def conversation_turns(
+        self, manager_id: int, conversation_id: str, limit: int
+    ) -> list[PastTurn]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT question, status, coalesce(answer_summary, ''), created_at "
+                "FROM app.chat_turns WHERE manager_id = %s AND conversation_id = %s "
+                "ORDER BY created_at, turn_id LIMIT %s",
+                (manager_id, conversation_id, limit),
+            ).fetchall()
+        return [PastTurn(str(q), str(st), str(a), c) for q, st, a, c in rows]
 
     def ping(self) -> bool:
         try:
