@@ -1,10 +1,11 @@
-"""Wire the nodes into a LangGraph state machine and expose ``PizzaPulseAgent.ask``."""
+"""Wire the nodes into a LangGraph state machine; expose ``PizzaPulseAgent.ask``/``ask_stream``."""
 
 from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Hashable, Sequence
+from collections.abc import Hashable, Iterator, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -62,6 +63,27 @@ def _standalone(final: AgentState) -> str:
     return text or final.get("question", "")
 
 
+# What the manager sees while a step runs, keyed by the step about to start.
+PROGRESS_LABELS: dict[str, str] = {
+    "understand": "Understanding your question…",
+    "resolve": "Matching stores and dates…",
+    "generate": "Writing the SQL…",
+    "validate": "Checking the query is safe…",
+    "execute": "Running it on your stores' data…",
+    "repair": "Fixing the query…",
+    "explain": "Explaining the results…",
+}
+
+
+@dataclass(frozen=True)
+class Progress:
+    """A step the agent is starting (for live progress in the UI). Carries no data or SQL."""
+
+    step: str
+    label: str
+    attempt: int = 0  # SQL drafts so far (repair steps only)
+
+
 class PizzaPulseAgent:
     """Answers one question at a time for one manager's store scope."""
 
@@ -78,6 +100,25 @@ class PizzaPulseAgent:
         request_id: str | None = None,
     ) -> AgentResponse:
         """Run the graph. ``scope`` must come from the server-side session."""
+        final: AgentResponse | None = None
+        for item in self.ask_stream(
+            question, scope, history=history, now=now, request_id=request_id
+        ):
+            if isinstance(item, AgentResponse):
+                final = item
+        assert final is not None
+        return final
+
+    def ask_stream(
+        self,
+        question: str,
+        scope: StoreScope,
+        *,
+        history: Sequence[Turn] = (),
+        now: datetime | None = None,
+        request_id: str | None = None,
+    ) -> Iterator[Progress | AgentResponse]:
+        """Like ``ask``, but yields a ``Progress`` as each step starts, then the response."""
         if not isinstance(scope, StoreScope):
             raise TypeError("scope must be a StoreScope")
         now = now or datetime.now().astimezone()
@@ -92,7 +133,22 @@ class PizzaPulseAgent:
             "history": list(history),
             "usage": [],
         }
-        final = self._graph.invoke(state, config={"recursion_limit": 40})
+        final: dict[str, Any] = dict(state)
+        for mode, chunk in self._graph.stream(
+            state, config={"recursion_limit": 40}, stream_mode=["updates", "values"]
+        ):
+            if mode == "values":
+                final = chunk
+                continue
+            for update in chunk.values():
+                step = (update or {}).get("route")
+                if step in PROGRESS_LABELS:
+                    attempt = int(final.get("attempts", 0)) if step == "repair" else 0
+                    yield Progress(step, PROGRESS_LABELS[step], attempt)
+        yield self._response(final, rid)
+
+    @staticmethod
+    def _response(final: Any, rid: str) -> AgentResponse:
         result, masked = final.get("result"), final.get("masked")
         validated = final.get("validated")
         response = AgentResponse(

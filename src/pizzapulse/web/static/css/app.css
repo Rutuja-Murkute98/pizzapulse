@@ -413,6 +413,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 
 .typing { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .typing img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; animation: spin 1.2s linear infinite; }
+.typing-label { font-size: 13.5px; color: var(--muted); }
 .dots span { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red);
   margin-right: 3px; animation: hop 1s infinite ease-in-out both; }
 .dots span:nth-child(2) { animation-delay: .15s; background: var(--cheese); }

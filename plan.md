@@ -93,3 +93,10 @@ Work on one phase at a time. Tick boxes as you go, and get approval before start
 - [x] ADR-0010
 - [ ] Voyage key configured and retrieval quality measured with the Claude evals
 
+## Phase 13 — Live progress (Tier 2, phase 2)
+- [x] `PizzaPulseAgent.ask_stream`: a progress event as each step starts (`ask` shares the same stream)
+- [x] `POST /api/chat/stream` (server-sent events; same checks and final body as `/api/chat`)
+- [x] Chat page shows the current step; falls back to `/api/chat`
+- [x] Caddy: no compression and immediate flush for the stream; proxy notes in `docs/deployment.md`
+- [ ] Stream the explanation text token by token (small gain: explain is the shortest step)
+

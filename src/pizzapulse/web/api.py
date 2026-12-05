@@ -1,14 +1,19 @@
-"""JSON API: ``POST /api/chat``, ``POST /api/feedback``, ``POST /api/conversation/reset``,
-``GET /health``."""
+"""JSON API: ``POST /api/chat`` (and its streaming twin ``/api/chat/stream``),
+``POST /api/feedback``, ``POST /api/conversation/reset``, ``GET /health``."""
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
 
-from flask import Blueprint, Response, g, jsonify, request, session
+from flask import Blueprint, Response, g, jsonify, request, session, stream_with_context
 from flask.typing import ResponseReturnValue
 
+from pizzapulse.agent import AgentResponse, Progress, Turn
 from pizzapulse.db import StoreScope
 from pizzapulse.web.context import (
     api_login_required,
@@ -32,10 +37,19 @@ def _error(code: str, message: str, status: int, **extra: object) -> tuple[Respo
     return jsonify(error=code, message=message, request_id=g.get("request_id"), **extra), status
 
 
-@bp.post("/api/chat")
-@api_login_required
-def chat() -> ResponseReturnValue:
-    """Answer one question for the logged-in manager's stores."""
+@dataclass(frozen=True)
+class _ChatRequest:
+    """A validated, rate-limited chat request with its server-side store scope."""
+
+    manager_id: int
+    question: str
+    scope: StoreScope
+    conversation_id: str
+    history: list[Turn]
+
+
+def _prepare_chat() -> _ChatRequest | tuple[Response, int]:
+    """Checks shared by both chat endpoints; returns an error response or the request."""
     if not csrf_valid(request.headers.get(CSRF_HEADER)):
         return _error("csrf", "Your session expired. Please reload the page.", 403)
     body = request.get_json(silent=True)
@@ -63,15 +77,23 @@ def chat() -> ResponseReturnValue:
     store_ids = svc.repository.store_ids(manager.manager_id)
     if not store_ids:
         return _error("no_stores", "Your account isn't linked to any store yet.", 403)
-    scope = StoreScope.of(store_ids)
     cid = conversation_id()
-    history = svc.repository.recent_turns(manager.manager_id, cid, HISTORY_TURNS)
+    return _ChatRequest(
+        manager_id=manager.manager_id,
+        question=question.strip(),
+        scope=StoreScope.of(store_ids),
+        conversation_id=cid,
+        history=svc.repository.recent_turns(manager.manager_id, cid, HISTORY_TURNS),
+    )
 
-    result = svc.backend.ask(question.strip(), scope, history, g.request_id)
+
+def _finish(req: _ChatRequest, result: AgentResponse) -> dict[str, Any]:
+    """Save the turn (never any rows) and build the response body."""
+    svc = services()
     turn_id = svc.repository.save_turn(
-        manager.manager_id,
-        cid,
-        question.strip(),
+        req.manager_id,
+        req.conversation_id,
+        req.question,
         result.status,
         result.sql,
         result.answer[:ANSWER_SUMMARY_CHARS],
@@ -80,12 +102,74 @@ def chat() -> ResponseReturnValue:
     )
     logger.info(
         "chat manager_id=%s status=%s rows=%d llm_calls=%d",
-        manager.manager_id,
+        req.manager_id,
         result.status,
         len(result.rows),
         len(result.usage),
     )
-    return jsonify(chat_response(result, demo_mode=svc.backend.demo_mode, turn_id=turn_id))
+    return chat_response(result, demo_mode=svc.backend.demo_mode, turn_id=turn_id)
+
+
+@bp.post("/api/chat")
+@api_login_required
+def chat() -> ResponseReturnValue:
+    """Answer one question for the logged-in manager's stores."""
+    prepared = _prepare_chat()
+    if isinstance(prepared, tuple):
+        return prepared
+    result = services().backend.ask(
+        prepared.question, prepared.scope, prepared.history, g.request_id
+    )
+    return jsonify(_finish(prepared, result))
+
+
+def sse(event: str, payload: dict[str, Any]) -> str:
+    """One server-sent event."""
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+    return f"event: {event}\ndata: {data}\n\n"
+
+
+@bp.post("/api/chat/stream")
+@api_login_required
+def chat_stream() -> ResponseReturnValue:
+    """Like ``/api/chat``, but streams server-sent events while the agent works.
+
+    ``progress`` events name the step that is starting (no data, no SQL); a final ``answer``
+    event carries exactly the ``/api/chat`` body, or an ``error`` event if something breaks
+    after the stream started. Errors before that (CSRF, validation, rate limit) are ordinary
+    JSON responses with their usual status codes.
+    """
+    prepared = _prepare_chat()
+    if isinstance(prepared, tuple):
+        return prepared
+    backend, rid = services().backend, g.request_id
+
+    def events() -> Iterator[str]:
+        try:
+            for item in backend.ask_stream(
+                prepared.question, prepared.scope, prepared.history, rid
+            ):
+                if isinstance(item, Progress):
+                    payload = {"step": item.step, "label": item.label, "attempt": item.attempt}
+                    yield sse("progress", payload)
+                else:
+                    yield sse("answer", _finish(prepared, item))
+        except Exception:
+            logger.exception("streamed chat failed, request_id=%s", rid)
+            yield sse(
+                "error",
+                {
+                    "error": "internal",
+                    "message": "Something went wrong. Please try again.",
+                    "request_id": rid,
+                },
+            )
+
+    return Response(
+        stream_with_context(events()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @bp.post("/api/feedback")

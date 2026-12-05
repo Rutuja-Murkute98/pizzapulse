@@ -9,7 +9,7 @@ from __future__ import annotations
 from psycopg_pool import ConnectionPool
 
 from pizzapulse.agent.demo_llm import DemoLLM
-from pizzapulse.agent.graph import PizzaPulseAgent, build_graph
+from pizzapulse.agent.graph import PROGRESS_LABELS, PizzaPulseAgent, Progress, build_graph
 from pizzapulse.agent.llm import ClaudeClient, LLMClient, LLMRequest, LLMResponse, LLMUsage
 from pizzapulse.agent.nodes import AgentDeps
 from pizzapulse.agent.state import AgentResponse, Turn
@@ -70,7 +70,9 @@ __all__ = [
     "LLMRequest",
     "LLMResponse",
     "LLMUsage",
+    "PROGRESS_LABELS",
     "PizzaPulseAgent",
+    "Progress",
     "Turn",
     "build_agent_deps",
     "build_graph",

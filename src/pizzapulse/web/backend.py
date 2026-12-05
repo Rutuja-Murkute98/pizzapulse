@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Protocol
 
 from psycopg_pool import ConnectionPool
 
-from pizzapulse.agent import AgentResponse, Turn, create_agent
+from pizzapulse.agent import AgentResponse, Progress, Turn, create_agent
 from pizzapulse.config import Settings
 from pizzapulse.db import SafeExecutor, StoreScope, validate_sql
 from pizzapulse.semantic import ExampleSelector
@@ -22,6 +22,12 @@ class ChatBackend(Protocol):
         self, question: str, scope: StoreScope, history: Sequence[Turn], request_id: str
     ) -> AgentResponse:
         """Run the agent."""
+        ...
+
+    def ask_stream(
+        self, question: str, scope: StoreScope, history: Sequence[Turn], request_id: str
+    ) -> Iterator[Progress | AgentResponse]:
+        """Run the agent, yielding progress as each step starts and the response last."""
         ...
 
     def store_names(self, scope: StoreScope) -> list[str]:
@@ -53,6 +59,11 @@ class AgentBackend:
         self, question: str, scope: StoreScope, history: Sequence[Turn], request_id: str
     ) -> AgentResponse:
         return self._agent.ask(question, scope, history=history, request_id=request_id)
+
+    def ask_stream(
+        self, question: str, scope: StoreScope, history: Sequence[Turn], request_id: str
+    ) -> Iterator[Progress | AgentResponse]:
+        return self._agent.ask_stream(question, scope, history=history, request_id=request_id)
 
     def store_names(self, scope: StoreScope) -> list[str]:
         query = validate_sql("SELECT store_name FROM stores ORDER BY store_name", max_rows=100)
