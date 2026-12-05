@@ -1,0 +1,3 @@
+# Optional: the PizzaPulse MCP server (python -m pizzapulse.mcp_server). The web app and
+# its Docker image don't need this.
+mcp==2.3.0

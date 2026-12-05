@@ -284,6 +284,14 @@ END $$;
 
 DO $$
 BEGIN
+    PERFORM 1 FROM app.api_tokens;
+    RAISE EXCEPTION 'FAIL readonly can read app.api_tokens';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS readonly cannot read app.api_tokens';
+END $$;
+
+DO $$
+BEGIN
     INSERT INTO analytics.special_days (day, name, day_type) VALUES ('2024-01-01', 'x', 'other');
     RAISE EXCEPTION 'FAIL readonly can INSERT';
 EXCEPTION WHEN insufficient_privilege THEN
@@ -492,6 +500,14 @@ BEGIN
     GET DIAGNOSTICS n = ROW_COUNT;
     IF n <> 1 THEN RAISE EXCEPTION 'FAIL app role store alias round trip'; END IF;
     RAISE NOTICE 'PASS app role can add and remove store nicknames';
+END $$;
+
+DO $$
+BEGIN
+    UPDATE app.api_tokens SET expires_at = 'infinity';
+    RAISE EXCEPTION 'FAIL app role can extend API token expiry';
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS app role cannot extend API token expiry';
 END $$;
 
 RESET ROLE;

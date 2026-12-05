@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}API tokens · PizzaPulse{% endblock %}
+{% block body %}
+<main class="page-content">
+  <div class="panel">
+    <p class="muted"><a href="{{ url_for('pages.chat') }}">← Back to chat</a></p>
+    <h1>API tokens</h1>
+    <p class="muted">A personal token lets another program, or an AI assistant such as Claude Desktop
+      through the PizzaPulse MCP server, ask questions <strong>as you</strong>: it sees only your
+      stores, can only read, and shares your question limit. Treat it like a password.</p>
+    {% include "_flashes.html" %}
+
+    {% if new_token %}
+    <div class="token-new" role="status">
+      <strong>Your new token. Copy it now; it won't be shown again.</strong>
+      <code class="token-secret">{{ new_token }}</code>
+      <p class="muted">Use it as <code>Authorization: Bearer &lt;token&gt;</code> with
+        <code>{{ api_base }}/api/v1/ask</code> (spec: <a href="{{ url_for('api_v1.openapi') }}">openapi.json</a>),
+        or as <code>PIZZAPULSE_TOKEN</code> for the MCP server.</p>
+    </div>
+    {% endif %}
+    {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+
+    {% if available %}
+    <form method="post" action="{{ url_for('account.create_token') }}" class="add-nickname">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Name
+        <input type="text" name="name" maxlength="60" required placeholder="e.g. Claude Desktop">
+      </label>
+      <label>Expires after
+        <select name="days">
+          {% for d in expiry_days %}<option value="{{ d }}" {% if d == 90 %}selected{% endif %}>{{ d }} days</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary">Create token</button>
+    </form>
+    <p class="muted small">Up to {{ max_active }} active tokens.</p>
+
+    <table class="result semantic-table">
+      <thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
+      <tbody>
+        {% for t in tokens %}
+        <tr>
+          <td>{{ t.name }}</td>
+          <td><code>{{ t.token_prefix }}…</code></td>
+          <td>{{ t.created_at.strftime('%d %b %Y') }}</td>
+          <td>{{ t.last_used_at.strftime('%d %b %Y, %H:%M') if t.last_used_at else 'never' }}</td>
+          <td>{% if t.revoked_at %}revoked{% elif not t.active(now) %}expired{% else %}{{ t.expires_at.strftime('%d %b %Y') }}{% endif %}</td>
+          <td>
+            {% if t.active(now) %}
+            <form method="post" action="{{ url_for('account.revoke_token', token_id=t.token_id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit" class="btn btn-ghost btn-small btn-danger">Revoke</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No tokens yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="muted">API tokens aren't available right now.</p>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

@@ -131,6 +131,38 @@ runs from the command line:
 python -m pizzapulse.semantic.drift --draft new_tables.yaml
 ```
 
+## API and AI assistants (MCP)
+
+Create a personal token on **API tokens** (account menu). It works with the token-only API,
+described at `/api/v1/openapi.json`:
+
+```bash
+curl -s -H "Authorization: Bearer $PIZZAPULSE_TOKEN" -H "Content-Type: application/json"   -d '{"question": "How many pizzas did we sell last week?"}' http://127.0.0.1:5000/api/v1/ask
+```
+
+To let Claude Desktop (or another MCP client) ask PizzaPulse, install the optional MCP server
+(`pip install -r requirements-mcp.txt`) and add it to the client's MCP config:
+
+```json
+{
+  "mcpServers": {
+    "pizzapulse": {
+      "command": "python",
+      "args": ["-m", "pizzapulse.mcp_server"],
+      "env": {
+        "PYTHONPATH": "/path/to/pizzapulse/src",
+        "PIZZAPULSE_URL": "https://pizzapulse.example.com",
+        "PIZZAPULSE_TOKEN": "ppat_..."
+      }
+    }
+  }
+}
+```
+
+The assistant gets two read-only tools (`ask_pizzapulse`, `list_my_stores`) with exactly your
+stores and limits; revoking the token cuts it off. See
+[ADR-0013](docs/adr/0013-api-tokens-and-mcp-server.md).
+
 ## Learning from feedback
 
 Managers can mark each answer 👍 or 👎. A 👍 proposes the question and its SQL as a new

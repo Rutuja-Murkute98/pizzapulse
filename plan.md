@@ -126,3 +126,12 @@ Phases: 1 better answers · 2 API tokens + MCP server · 3 scheduled reports & a
 - [x] Saved questions (`app.saved_questions`, migration `006`, 20 per manager)
 - [x] History panel: past conversations (no rows stored), reopen and continue
 
+## Phase 17 — API tokens + MCP server (Tier 3, phase 2)
+- [x] Personal API tokens (`app.api_tokens`, migration `007`): shown once, SHA-256 only, expiring, revocable, max 5
+- [x] `/account/tokens` page (create, list, revoke); link in the chat account menu
+- [x] Token-only `/api/v1` (`/me`, `/ask`), same scope/safety/rate limit as chat; failed tokens rate-limited
+- [x] OpenAPI 3.1 at `/api/v1/openapi.json`
+- [x] MCP server (`python -m pizzapulse.mcp_server`, official SDK `mcp==2.3.0`, optional `requirements-mcp.txt`): read-only `ask_pizzapulse`, `list_my_stores`
+- [x] Tests (tokens, API, account page, MCP via in-memory client) + stdio end-to-end check; ADR-0013
+- [ ] Remote (HTTP) MCP endpoint with OAuth, if a hosted multi-user MCP is wanted
+

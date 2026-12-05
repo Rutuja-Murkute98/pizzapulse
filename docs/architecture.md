@@ -163,6 +163,12 @@ period and the one before it, with both ranges as explicit dates; only for one c
 History: `GET /api/conversations`, `GET /api/conversations/<id>` (own conversations only) and
 `POST /api/conversation/switch`.
 
+### `/api/v1` (personal tokens) and the MCP server
+`Authorization: Bearer ppat_…` only (cookies ignored): `GET /api/v1/me`, `POST /api/v1/ask`
+(`{question, conversation_id?}` → the `/api/chat` body + `conversation_id`), public
+`GET /api/v1/openapi.json`. The MCP server (`python -m pizzapulse.mcp_server`) is a stdio client
+of this API. See [ADR-0013](adr/0013-api-tokens-and-mcp-server.md).
+
 ### Live progress: `POST /api/chat/stream`
 
 Same request, checks and final body as `/api/chat`, sent as server-sent events

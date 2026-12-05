@@ -107,6 +107,8 @@ GRANT UPDATE (status, decided_by, decided_at) ON app.learned_examples TO :"app_u
 GRANT SELECT, INSERT ON app.example_embeddings TO :"app_user";
 GRANT SELECT, INSERT, DELETE ON app.store_aliases TO :"app_user";
 GRANT SELECT, INSERT, DELETE ON app.saved_questions TO :"app_user";
+GRANT SELECT, INSERT ON app.api_tokens TO :"app_user";
+GRANT UPDATE (last_used_at, revoked_at) ON app.api_tokens TO :"app_user";
 
 -- Row-level rules on app.managers for the app role (the owner bypasses them for seeding):
 -- self sign-up can only create PENDING, NON-ADMIN accounts.
