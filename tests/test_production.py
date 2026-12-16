@@ -92,6 +92,11 @@ def test_compose_file_structure() -> None:
     assert web["depends_on"]["db"]["condition"] == "service_healthy"
     assert web["read_only"] is True and "no-new-privileges:true" in web["security_opt"]
     assert web["environment"]["POSTGRES_HOST"] == "db"
+    scheduler = services["scheduler"]
+    for service in (web, scheduler):
+        assert "POSTGRES_PASSWORD" not in service["environment"]
+        assert "POSTGRES_USER" not in service["environment"]
+        assert "POSTGRES_PASSWORD" not in service.get("env_file", [])
     for path in ("./db/schema.sql", "./db/roles.sql", "./db/init/02-roles.sh"):
         assert any(v.startswith(path + ":") for v in db["volumes"]), path
         assert (ROOT / path).exists()

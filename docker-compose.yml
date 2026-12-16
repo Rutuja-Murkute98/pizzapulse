@@ -10,7 +10,47 @@ name: pizzapulse
 x-app-image: &app-image
   build: .
   image: pizzapulse:latest
-  env_file: .env
+
+# Runtime-only variables. Keep the PostgreSQL owner credentials out of the web and scheduler
+# containers; they are supplied only to the database and on-demand seed service below.
+x-runtime-env: &runtime-env
+  POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+  POSTGRES_PORT: "5432"
+  DB_APP_USER: ${DB_APP_USER:?set DB_APP_USER in .env}
+  DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD in .env}
+  DB_READONLY_USER: ${DB_READONLY_USER:?set DB_READONLY_USER in .env}
+  DB_READONLY_PASSWORD: ${DB_READONLY_PASSWORD:?set DB_READONLY_PASSWORD in .env}
+  DB_POOL_MIN_SIZE: ${DB_POOL_MIN_SIZE:-1}
+  DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-10}
+  DB_POOL_TIMEOUT_S: ${DB_POOL_TIMEOUT_S:-10}
+  SQL_STATEMENT_TIMEOUT_MS: ${SQL_STATEMENT_TIMEOUT_MS:-5000}
+  SQL_MAX_ROWS: ${SQL_MAX_ROWS:-500}
+  SQL_MAX_LENGTH: ${SQL_MAX_LENGTH:-10000}
+  AGENT_MAX_RETRIES: ${AGENT_MAX_RETRIES:-3}
+  RESULT_CACHE_TTL_S: ${RESULT_CACHE_TTL_S:-60}
+  RESULT_CACHE_ENTRIES: ${RESULT_CACHE_ENTRIES:-256}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-sonnet-5-5}
+  CLAUDE_MODEL_FAST: ${CLAUDE_MODEL_FAST:-}
+  LLM_MODE: ${LLM_MODE:-claude}
+  LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-60}
+  LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+  LLM_REFUSAL_FALLBACKS: ${LLM_REFUSAL_FALLBACKS:-true}
+  EXPLAIN_ROW_LIMIT: ${EXPLAIN_ROW_LIMIT:-50}
+  EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-none}
+  VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+  VOYAGE_MODEL: ${VOYAGE_MODEL:-voyage-4}
+  EMBEDDINGS_TIMEOUT_S: ${EMBEDDINGS_TIMEOUT_S:-5}
+  FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:?set FLASK_SECRET_KEY in .env}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+  CHAT_REQUESTS_PER_MINUTE: ${CHAT_REQUESTS_PER_MINUTE:-10}
+  TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+  GUNICORN_THREADS: ${GUNICORN_THREADS:-8}
+  GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-180}
 
 services:
   db:
@@ -47,8 +87,8 @@ services:
       db:
         condition: service_healthy
     environment:
+      <<: *runtime-env
       POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-8}
       LOG_FORMAT: ${LOG_FORMAT:-json}
     ports:
@@ -68,8 +108,11 @@ services:
       db:
         condition: service_healthy
     environment:
+      <<: *runtime-env
       POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      DEMO_MANAGER_PASSWORD: ${DEMO_MANAGER_PASSWORD:-}
     command:
       - sh
       - -c
@@ -87,8 +130,8 @@ services:
       db:
         condition: service_healthy
     environment:
+      <<: *runtime-env
       POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
       # Reserve room within each role's 20-connection limit alongside the web workers.
       DB_POOL_MAX_SIZE: "2"
       SCHEDULER_POLL_SECONDS: ${SCHEDULER_POLL_SECONDS:-60}

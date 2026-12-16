@@ -173,6 +173,7 @@ class ScheduleRunner:
             schedule.title,
             body[:MAX_BODY],
             response.sql,
+            run_at=schedule.next_run_at,
         )
         return "sent"
 
@@ -191,7 +192,13 @@ class ScheduleRunner:
             return "checked: no store crossed the limit"
         title, body = alert_message(metric, period, schedule.comparator, schedule.threshold, hits)
         self._store.notify(
-            schedule.manager_id, schedule.schedule_id, "alert", title, body, query.sql
+            schedule.manager_id,
+            schedule.schedule_id,
+            "alert",
+            title,
+            body,
+            query.sql,
+            run_at=schedule.next_run_at,
         )
         return f"alert sent ({len(hits)} store{'s' if len(hits) != 1 else ''})"
 

@@ -25,6 +25,8 @@ data/*.parquet
 data/generated/
 evals/results/
 evals/cases/candidates/
+phase2-fixtures-*/
+test-tmp-phase2-*/
 
 # Docker / DB
 pgdata/

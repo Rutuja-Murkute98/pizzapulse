@@ -78,8 +78,8 @@ certificate Caddy obtains automatically.
 The scheduler checks every `SCHEDULER_POLL_SECONDS` (default 60; allowed range 10–3600). It has a
 separate, small database pool so it stays within the PostgreSQL role connection limits. If a
 worker stops after claiming a run, the run remains due and becomes eligible for retry after its
-45-minute claim lease. A report may be delivered twice if the worker stops after writing its inbox
-notification but before recording the run as complete.
+45-minute claim lease. Inbox delivery is idempotent per schedule due slot and notification kind;
+the retried report is not inserted into the inbox twice, though it may need to be recomputed.
 After five consecutive unsuccessful runs, the scheduler pauses that schedule and places a notice
 in the manager's inbox. Resuming it resets the failure count.
 
@@ -110,8 +110,7 @@ It must end with `ALL CHECKS PASSED`.
 |---|---|
 | Logs (JSON, one line per event) | `docker compose logs -f web` |
 | Update to a new version | `git pull && docker compose up -d --build` |
-| Back up the database | `docker compose exec -T db pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > backup-$(date +%F).dump` |
-| Restore | `docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean < backup.dump` |
+| Back up and restore | Follow [the test-database backup/restore procedure](phase2-operations.md#postgresql-backup-and-restore); never restore over production as a test. |
 | Run the evals against production data | `docker compose run --rm web python -m evals.run --llm claude --limit 5` (the image doesn't contain `evals/`; mount it with `-v ./evals:/app/evals:ro`) |
 
 Schedule the backup command with cron and copy dumps off the server.

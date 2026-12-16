@@ -48,6 +48,7 @@ class FakeScheduleStore:
     def __init__(self) -> None:
         self.schedules: dict[int, Schedule] = {}
         self.notifications: list[tuple[int, Notification]] = []  # (manager_id, item)
+        self.notification_keys: set[tuple[int, datetime, str]] = set()
         self.finished: list[tuple[int, str]] = []
         self.pruned = 0
 
@@ -145,7 +146,13 @@ class FakeScheduleStore:
         title: str,
         body: str,
         sql: str | None = None,
+        run_at: datetime | None = None,
     ) -> None:
+        if schedule_id is not None and run_at is not None:
+            key = (schedule_id, run_at, kind)
+            if key in self.notification_keys:
+                return
+            self.notification_keys.add(key)
         nid = len(self.notifications) + 1
         item = Notification(nid, schedule_id, kind, title, body, sql, NOW, None)
         self.notifications.append((manager_id, item))
@@ -355,6 +362,68 @@ def test_abandoned_claim_is_retried_after_lease() -> None:
     retried = store.claim_due(NOW + CLAIM_LEASE, 1)
     assert len(retried) == 1 and retried[0].schedule_id == due.schedule_id
     assert store.schedules[due.schedule_id].claimed_at == NOW + CLAIM_LEASE
+
+
+def test_report_claim_recovers_after_restart_without_skipping_or_duplicate_delivery() -> None:
+    """Persisted claim is leased; retry after restart delivers one inbox item per run slot."""
+
+    class CrashAfterNotifyStore(FakeScheduleStore):
+        crashed = False
+
+        def finish_run(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+            if not self.crashed:
+                self.crashed = True
+                raise RuntimeError("simulated process stop after inbox write")
+            return super().finish_run(*args, **kwargs)
+
+    store = CrashAfterNotifyStore()
+    due = _due(store, report())
+    current = [NOW]
+    backend = FakeBackend()
+    first_runner = ScheduleRunner(
+        store, FakeRepository(), backend, FakeExecutor(), load_catalog(), clock=lambda: current[0]
+    )
+    with pytest.raises(RuntimeError, match="simulated process stop"):
+        first_runner.run_due()
+    assert store.schedules[due.schedule_id].next_run_at == due.next_run_at  # still due
+    assert len(store.notifications) == 1
+
+    # Simulate a fresh process: it cannot claim before expiry, then recovers the due row.
+    current[0] = NOW + CLAIM_LEASE - timedelta(seconds=1)
+    assert first_runner.run_due() == 0
+    current[0] = NOW + CLAIM_LEASE
+    restarted_runner = ScheduleRunner(
+        store, FakeRepository(), backend, FakeExecutor(), load_catalog(), clock=lambda: current[0]
+    )
+    assert restarted_runner.run_due() == 1
+    assert len(backend.calls) == 2  # recomputed after the interrupted attempt
+    assert len(store.notifications) == 1  # idempotency key suppresses a second delivery
+    assert store.schedules[due.schedule_id].next_run_at > current[0]
+
+
+def test_report_claim_recovers_after_restart_before_inbox_write() -> None:
+    store = FakeScheduleStore()
+    due = _due(store, report())
+
+    # The old scheduler has claimed the row but stops before invoking the report or writing inbox.
+    assert store.claim_due(NOW, 1) == [due]
+    assert store.notifications == []
+    assert store.schedules[due.schedule_id].next_run_at == due.next_run_at
+
+    backend = FakeBackend()
+    restarted_runner = ScheduleRunner(
+        store,
+        FakeRepository(),
+        backend,
+        FakeExecutor(),
+        load_catalog(),
+        clock=lambda: NOW + CLAIM_LEASE,
+    )
+    assert restarted_runner.run_due() == 1
+    assert len(backend.calls) == 1
+    assert len(store.notifications) == 1
+    assert store.notifications[0][1].kind == "report"
+    assert store.finished == [(due.schedule_id, "sent")]
 
 
 class ClarifyingBackend(FakeBackend):

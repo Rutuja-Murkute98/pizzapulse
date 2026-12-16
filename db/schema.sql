@@ -600,12 +600,15 @@ CREATE TABLE app.notifications (
     title            text    NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
     body             text    NOT NULL CHECK (char_length(body) <= 4000),
     sql              text    CHECK (char_length(sql) <= 10000),
+    run_at           timestamptz,
     created_at       timestamptz NOT NULL DEFAULT now(),
     read_at          timestamptz
 );
 
 CREATE INDEX notifications_manager_idx
     ON app.notifications (manager_id, created_at DESC);
+CREATE UNIQUE INDEX notifications_schedule_run_kind_uidx
+    ON app.notifications (schedule_id, run_at, kind) WHERE run_at IS NOT NULL;
 
 COMMENT ON TABLE app.notifications IS
     'In-app inbox: report answers and triggered alerts (text only, no result rows). Kept 90 days.';

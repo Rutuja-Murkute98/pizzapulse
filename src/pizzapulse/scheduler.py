@@ -116,6 +116,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true", help="run what is due now, then exit")
     args = parser.parse_args(argv)
 
+    # Scheduler runtime uses app/read-only roles; never retain the schema-owner credential.
+    for admin_key in (
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD",
+        "PGUSER",
+        "PGPASSWORD",
+        "PGDATABASE",
+    ):
+        os.environ.pop(admin_key, None)
     settings = load_settings()
     configure_logging(settings.log_level, settings.log_format)
     poll = poll_seconds()

@@ -124,6 +124,7 @@ class ScheduleStore(Protocol):
         title: str,
         body: str,
         sql: str | None = None,
+        run_at: datetime | None = None,
     ) -> None:
         """Add an inbox item."""
         ...
@@ -303,12 +304,15 @@ class PgScheduleStore:
         title: str,
         body: str,
         sql: str | None = None,
+        run_at: datetime | None = None,
     ) -> None:
         with self._pool.connection() as conn:
             conn.execute(
-                "INSERT INTO app.notifications (manager_id, schedule_id, kind, title, body, sql) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
-                (manager_id, schedule_id, kind, title[:120], body[:4000], sql),
+                "INSERT INTO app.notifications "
+                "(manager_id, schedule_id, kind, title, body, sql, run_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (schedule_id, run_at, kind) WHERE run_at IS NOT NULL DO NOTHING",
+                (manager_id, schedule_id, kind, title[:120], body[:4000], sql, run_at),
             )
 
     def inbox(self, manager_id: int, limit: int = INBOX_LIMIT) -> list[Notification]:
