@@ -135,3 +135,13 @@ Phases: 1 better answers · 2 API tokens + MCP server · 3 scheduled reports & a
 - [x] Tests (tokens, API, account page, MCP via in-memory client) + stdio end-to-end check; ADR-0013
 - [ ] Remote (HTTP) MCP endpoint with OAuth, if a hosted multi-user MCP is wanted
 
+## Phase 18 — Scheduled reports and alerts (Tier 3, phase 3)
+- [x] Manager schedules for reports and metric alerts, with an in-app notification inbox
+- [x] Scheduler worker with store-scoped execution and PostgreSQL `SKIP LOCKED` claims
+- [x] Recover abandoned claims after a 45-minute lease; advance schedules after a run completes
+- [x] Pause a schedule after five consecutive failed runs; reset the count when a manager resumes it
+- [x] Docker Compose scheduler service with a bounded database pool
+- [x] Migration 008 instructions and database grant refresh instructions
+- [x] Run project checks and unit tests: full suite 769 passed; scheduler suite 32 passed; Ruff, Black and mypy passed
+- [ ] Verify Docker Compose and PostgreSQL integration tests when Docker/test database are available in this environment
+

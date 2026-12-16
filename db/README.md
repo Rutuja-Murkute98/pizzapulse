@@ -47,6 +47,7 @@ order, then `roles.sql` again (it is idempotent) for any new grants and policies
 | `migrations/005_store_aliases.sql` | `app.store_aliases` (store nicknames managed on `/admin/semantic`) |
 | `migrations/006_saved_questions.sql` | `app.saved_questions` and a history index on `app.chat_turns` |
 | `migrations/007_api_tokens.sql` | `app.api_tokens` (personal API tokens for `/api/v1` and the MCP server) |
+| `migrations/008_schedules_notifications.sql` | Scheduled reports, alerts and the in-app notification inbox |
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/001_signup_approval.sql
@@ -75,6 +76,13 @@ psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/006_saved_questions.s
 ```bash
 psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/007_api_tokens.sql
 ```
+
+```bash
+psql -v ON_ERROR_STOP=1 -d "$POSTGRES_DB" -f db/migrations/008_schedules_notifications.sql
+```
+
+After applying migrations on an existing database, run `db/roles.sql` again so the app role gets
+the schedule and inbox permissions. The script is idempotent.
 
 ## Reset a dev database (destroys all data)
 

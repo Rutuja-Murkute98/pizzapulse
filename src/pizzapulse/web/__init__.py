@@ -20,8 +20,20 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from pizzapulse.config import ConfigError, Settings, load_settings
 from pizzapulse.db import create_readonly_pool
 from pizzapulse.learning import LearningStore, PgLearningStore, create_selector
+from pizzapulse.reports import PgScheduleStore, ScheduleStore
 from pizzapulse.semantic import load_catalog
-from pizzapulse.web import account, admin, api, api_v1, auth, pages
+from pizzapulse.web import (
+    account,
+    admin,
+    api,
+    api_v1,
+    auth,
+    inbox,
+    pages,
+)
+from pizzapulse.web import (
+    schedules as schedules_bp,
+)
 from pizzapulse.web.aliases import AliasStore, CachedAliases, PgAliasStore
 from pizzapulse.web.backend import AgentBackend, ChatBackend
 from pizzapulse.web.context import EXTENSION_KEY, AppServices
@@ -73,6 +85,7 @@ def create_app(
     learning: LearningStore | None = None,
     aliases: AliasStore | None = None,
     tokens: TokenStore | None = None,
+    schedules: ScheduleStore | None = None,
     testing: bool = False,
 ) -> Flask:
     """Build the Flask app. Pools are created unless fakes are injected."""
@@ -110,6 +123,8 @@ def create_app(
         aliases = PgAliasStore(app_pool)
     if tokens is None and app_pool is not None:
         tokens = PgTokenStore(app_pool)
+    if schedules is None and app_pool is not None:
+        schedules = PgScheduleStore(app_pool)
     catalog = load_catalog()
     alias_cache = CachedAliases(catalog.stores, aliases) if aliases is not None else None
     if backend is None:
@@ -131,6 +146,7 @@ def create_app(
         aliases=aliases,
         alias_cache=alias_cache,
         tokens=tokens,
+        schedules=schedules,
     )
     app.register_blueprint(auth.bp)
     app.register_blueprint(pages.bp)
@@ -138,6 +154,8 @@ def create_app(
     app.register_blueprint(admin.bp)
     app.register_blueprint(account.bp)
     app.register_blueprint(api_v1.bp)
+    app.register_blueprint(inbox.bp)
+    app.register_blueprint(schedules_bp.bp)
     _register_hooks(app)
     if backend.demo_mode:
         logger.warning("LLM_MODE=demo: answers come from built-in example queries, not Claude")

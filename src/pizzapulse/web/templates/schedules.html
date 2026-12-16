@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Schedules · PizzaPulse{% endblock %}
+{% block body %}
+<main class="page-content">
+  <div class="panel">
+    <p class="muted"><a href="{{ url_for('pages.chat') }}">← Back to chat</a></p>
+    <h1>Schedules</h1>
+    <p class="muted">Get a question answered on a schedule, or an alert when a number crosses your limit.
+      Results arrive in your inbox (the bell in the chat header). They cover only your stores, and
+      store only the answer text, not the data rows.</p>
+    {% include "_flashes.html" %}
+    {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+
+    {% if available %}
+    <form method="post" action="{{ url_for('schedules.create_schedule') }}" class="schedule-form" id="schedule-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <fieldset class="schedule-kind">
+        <legend>What</legend>
+        <label><input type="radio" name="kind" value="report" {% if form.get('kind', 'report') == 'report' %}checked{% endif %}> Scheduled report</label>
+        <label><input type="radio" name="kind" value="alert" {% if form.get('kind') == 'alert' %}checked{% endif %}> Alert</label>
+      </fieldset>
+
+      <label>Name
+        <input type="text" name="title" maxlength="80" required value="{{ form.get('title', '') }}" placeholder="e.g. Monday sales summary">
+      </label>
+
+      <fieldset data-kind="report">
+        <legend>Scheduled report</legend>
+        <label>Question
+          <textarea name="question" maxlength="500" rows="2" placeholder="e.g. Revenue by store last week">{{ form.get('question', '') }}</textarea>
+        </label>
+      </fieldset>
+
+      <fieldset data-kind="alert">
+        <legend>Alert</legend>
+        <label>Metric
+          <select name="metric_key">
+            {% for key, m in metrics.items() %}<option value="{{ key }}" {% if form.get('metric_key') == key %}selected{% endif %}>{{ m.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>For
+          <select name="period">
+            {% for p in periods %}<option value="{{ p }}" {% if form.get('period') == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Alert when any store is
+          <select name="comparator">
+            {% for c in comparators %}<option value="{{ c }}" {% if form.get('comparator') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Limit
+          <input type="text" name="threshold" inputmode="decimal" maxlength="20" value="{{ form.get('threshold', '') }}" placeholder="e.g. 15">
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>When (IST)</legend>
+        <label>How often
+          <select name="frequency">
+            <option value="daily" {% if form.get('frequency', 'daily') == 'daily' %}selected{% endif %}>Every day</option>
+            <option value="weekly" {% if form.get('frequency') == 'weekly' %}selected{% endif %}>Every week</option>
+          </select>
+        </label>
+        <label data-frequency="weekly">On
+          <select name="weekday">
+            {% for d in weekdays %}<option value="{{ loop.index0 }}" {% if form.get('weekday') == loop.index0|string %}selected{% endif %}>{{ d }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>At
+          <select name="hour">
+            {% for h in range(24) %}<option value="{{ h }}" {% if form.get('hour', '9') == h|string %}selected{% endif %}>{{ '%02d' % h }}:00</option>{% endfor %}
+          </select>
+        </label>
+      </fieldset>
+
+      <button type="submit" class="btn btn-primary">Add schedule</button>
+    </form>
+    <p class="muted small">Up to {{ max_schedules }} schedules. Reports are re-asked as written, so name the period
+      (“yesterday”, “last week”).</p>
+
+    <table class="result semantic-table schedules-table">
+      <thead><tr><th>Name</th><th>What</th><th>When</th><th>Last run</th><th></th></tr></thead>
+      <tbody>
+        {% for s in schedules %}
+        <tr{% if s.paused %} class="is-paused"{% endif %}>
+          <td>{{ s.title }}{% if s.paused %} <span class="badge">paused</span>{% endif %}</td>
+          <td>
+            {% if s.kind == 'report' %}“{{ s.question }}”
+            {% else %}{% set m = metrics.get(s.metric_key) %}{{ m.label if m else s.metric_key }}, {{ s.period }}, {{ s.comparator }} {{ format_value(s.threshold, m.unit) if m else s.threshold }}
+            {% endif %}
+          </td>
+          <td>{{ describe(s.frequency, s.hour, s.weekday) }}</td>
+          <td>{% if s.last_run_at %}{{ s.last_run_at.astimezone(ist).strftime('%d %b, %H:%M') }}<br><span class="muted small">{{ s.last_status }}</span>{% else %}<span class="muted">not yet</span>{% endif %}</td>
+          <td class="schedule-actions">
+            {% for action, label in ([('run', 'Run now'), ('pause', 'Pause')] if not s.paused else [('resume', 'Resume')]) + [('delete', 'Delete')] %}
+            <form method="post" action="{{ url_for('schedules.schedule_action', schedule_id=s.schedule_id, action=action) }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit" class="btn btn-ghost btn-small{% if action == 'delete' %} btn-danger{% endif %}">{{ label }}</button>
+            </form>
+            {% endfor %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">No schedules yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="muted">Schedules aren't available right now.</p>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/schedules.js') }}"></script>
+{% endblock %}

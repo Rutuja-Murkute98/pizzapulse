@@ -79,6 +79,29 @@ services:
         python -m data.seed_managers &&
         python -m data.sanity --integrity-only
 
+  scheduler:
+    <<: *app-image
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      # Reserve room within each role's 20-connection limit alongside the web workers.
+      DB_POOL_MAX_SIZE: "2"
+      SCHEDULER_POLL_SECONDS: ${SCHEDULER_POLL_SECONDS:-60}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    command: ["python", "-m", "pizzapulse.scheduler"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+
   proxy:
     image: caddy:2-alpine
     profiles: ["proxy"]

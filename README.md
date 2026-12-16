@@ -107,6 +107,9 @@ docker compose up -d --build
 docker compose --profile seed run --rm seed
 ```
 
+The web app and scheduled report worker start together. The worker checks for due schedules every
+`SCHEDULER_POLL_SECONDS` (default 60 seconds).
+
 The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
 [`docs/deployment.md`](docs/deployment.md).
 

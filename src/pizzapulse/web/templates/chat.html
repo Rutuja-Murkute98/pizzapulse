@@ -14,6 +14,13 @@
           <span class="demo-pill" title="No AI model is connected: answers reuse built-in example queries, run on your real data.">Demo mode</span>{% endif %}</strong>
         <span title="{{ store_names | join(', ') }}">{{ store_names | join(' · ') or 'No stores yet' }}</span>
       </div>
+      <button type="button" id="inbox-btn" class="icon-btn inbox-btn" title="Inbox: scheduled reports and alerts"
+              aria-label="Inbox" aria-expanded="false" aria-controls="inbox" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/>
+        </svg>
+        <span id="inbox-count" class="inbox-count" hidden></span>
+      </button>
       <button type="button" id="history-btn" class="icon-btn" title="Saved questions and history"
               aria-label="Saved questions and past conversations" aria-expanded="false" aria-controls="history">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -37,6 +44,7 @@
             <span>@{{ manager.username }}</span>
           </div>
           <a class="menu-item" href="{{ url_for('auth.change_password') }}">Change password</a>
+          <a class="menu-item" href="{{ url_for('schedules.schedules') }}">Schedules &amp; alerts</a>
           <a class="menu-item" href="{{ url_for('account.tokens') }}">API tokens</a>
           <form method="post" action="{{ url_for('auth.logout') }}">
             <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -57,6 +65,18 @@
       <ul id="saved-list" class="history-list"></ul>
       <h3>Recent conversations</h3>
       <ul id="conversation-list" class="history-list"></ul>
+    </aside>
+
+    <aside id="inbox" class="history inbox" hidden aria-label="Inbox">
+      <div class="history-head">
+        <strong>Inbox</strong>
+        <span class="inbox-actions">
+          <button type="button" id="inbox-read-all" class="btn btn-ghost btn-small">Mark all read</button>
+          <button type="button" id="inbox-close" class="history-close" aria-label="Close inbox">×</button>
+        </span>
+      </div>
+      <p class="history-meta">Scheduled reports and alerts. <a href="{{ url_for('schedules.schedules') }}">Manage schedules</a></p>
+      <ul id="inbox-list" class="history-list"></ul>
     </aside>
 
     <div id="messages" class="messages" aria-live="polite"
