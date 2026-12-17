@@ -1,11 +1,12 @@
 # Deployment
 
-PizzaPulse ships as two containers plus two optional helpers, all in `docker-compose.yml`:
+PizzaPulse runs as three containers plus two optional helpers, all in `docker-compose.yml`:
 
 | Service | What it is | When it runs |
 |---|---|---|
 | `db` | PostgreSQL 16. On first start it runs `db/schema.sql` and `db/init/02-roles.sh` (roles, grants, RLS) | always; **no published port** |
 | `web` | Flask app under gunicorn (`pizzapulse.wsgi:app`), non-root, read-only filesystem, all Linux capabilities dropped | always; published on `127.0.0.1:8000` only |
+| `scheduler` | Runs due reports and alerts and writes results to the in-app inbox; non-root, read-only filesystem | always; no published port |
 | `seed` | Generates the synthetic dataset, loads it, creates demo accounts, runs the integrity checks | on demand: `--profile seed` |
 | `proxy` | Caddy reverse proxy with automatic Let's Encrypt HTTPS | `--profile proxy` |
 
@@ -69,10 +70,18 @@ docker compose --profile seed run --rm seed
 docker compose --profile proxy up -d
 ```
 
-The first command builds the image and starts the database and app. On a new volume the database
-runs the schema and role scripts automatically. The second command loads the demo data (about
+The first command builds the image and starts the database, app and scheduler. On a new volume
+the database runs the schema and role scripts automatically. The second command loads the demo data (about
 4 minutes; it ends with "15 checks, 0 failed"). The third serves `https://$DOMAIN` with a
 certificate Caddy obtains automatically.
+
+The scheduler checks every `SCHEDULER_POLL_SECONDS` (default 60; allowed range 10–3600). It has a
+separate, small database pool so it stays within the PostgreSQL role connection limits. If a
+worker stops after claiming a run, the run remains due and becomes eligible for retry after its
+45-minute claim lease. Inbox delivery is idempotent per schedule due slot and notification kind;
+the retried report is not inserted into the inbox twice, though it may need to be recomputed.
+After five consecutive unsuccessful runs, the scheduler pauses that schedule and places a notice
+in the manager's inbox. Resuming it resets the failure count.
 
 Check it:
 
@@ -101,8 +110,7 @@ It must end with `ALL CHECKS PASSED`.
 |---|---|
 | Logs (JSON, one line per event) | `docker compose logs -f web` |
 | Update to a new version | `git pull && docker compose up -d --build` |
-| Back up the database | `docker compose exec -T db pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > backup-$(date +%F).dump` |
-| Restore | `docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean < backup.dump` |
+| Back up and restore | Follow [the test-database backup/restore procedure](phase2-operations.md#postgresql-backup-and-restore); never restore over production as a test. |
 | Run the evals against production data | `docker compose run --rm web python -m evals.run --llm claude --limit 5` (the image doesn't contain `evals/`; mount it with `-v ./evals:/app/evals:ro`) |
 
 Schedule the backup command with cron and copy dumps off the server.

@@ -549,3 +549,32 @@ pre.sql { margin: 8px 0 0; padding: 10px 12px; background: var(--surface-2); bor
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
     transition: none !important; }
 }
+
+/* Inbox (the bell): scheduled reports and alerts */
+.inbox-btn { position: relative; }
+.inbox-btn[hidden] { display: none; }
+.inbox-count { position: absolute; top: 2px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700;
+  line-height: 17px; text-align: center; }
+.inbox-count[hidden] { display: none; }
+.inbox-actions { display: flex; align-items: center; gap: 6px; }
+.inbox-item { flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid transparent; cursor: default; }
+.inbox-item.unread { background: var(--surface-2); border-color: var(--cheese); cursor: pointer; }
+.inbox-head { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
+.inbox-kind { font-size: 11px; }
+.inbox-item.kind-alert .inbox-kind { background: var(--danger); color: #fff; }
+.inbox-body { margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inbox-item details.sql { width: 100%; font-size: 12px; }
+
+/* Schedules page */
+.schedule-form { display: grid; gap: 12px; margin: 16px 0 8px; }
+.schedule-form fieldset { border: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 12px; padding: 10px 14px 12px;
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.schedule-form fieldset[hidden], .schedule-form label[hidden] { display: none; }
+.schedule-form legend { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 0 4px; }
+.schedule-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.schedule-form .schedule-kind label { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; }
+.schedule-form textarea { min-width: min(520px, 80vw); font: inherit; }
+.schedule-form > button { justify-self: start; }
+.schedules-table tr.is-paused td { opacity: .6; }
+.schedule-actions { display: flex; flex-wrap: wrap; gap: 4px; }

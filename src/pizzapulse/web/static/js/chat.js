@@ -186,6 +186,10 @@
         if (!res.ok) save.disabled = false;
       });
       box.appendChild(save);
+      const schedule = make("a", "btn btn-ghost btn-small", "⏰ Schedule");
+      schedule.href = `/account/schedules?question=${encodeURIComponent(data.question)}`;
+      schedule.title = "Get this answer on a schedule, in your inbox";
+      box.appendChild(schedule);
     }
     return box.childElementCount ? box : null;
   }
@@ -316,7 +320,7 @@
     if (!panel) return;
     panel.hidden = !open;
     panelButton.setAttribute("aria-expanded", String(open));
-    if (open) loadHistory();
+    if (open) { setInbox(false); loadHistory(); }
   }
 
   function emptyItem(text) {
@@ -421,6 +425,96 @@
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !panel.hidden) setPanel(false);
     });
+  }
+
+  // ---------------------------------------------------------------- inbox (the bell)
+  // Scheduled reports and alerts, written by the scheduler. Text only, shown with textContent.
+  const inbox = document.getElementById("inbox");
+  const inboxButton = document.getElementById("inbox-btn");
+  const inboxCount = document.getElementById("inbox-count");
+  const inboxList = document.getElementById("inbox-list");
+  const INBOX_POLL_MS = 60000;
+  const KIND_LABELS = { report: "Report", alert: "Alert", problem: "Needs attention" };
+
+  function showCount(unread) {
+    if (!inboxCount) return;
+    inboxCount.hidden = !unread;
+    inboxCount.textContent = unread > 9 ? "9+" : String(unread);
+    inboxButton.setAttribute("aria-label", unread ? `Inbox, ${unread} unread` : "Inbox");
+  }
+
+  async function refreshInboxCount() {
+    if (!inboxButton || document.visibilityState !== "visible") return;
+    try {
+      const data = await getJson("/api/inbox?count=1");
+      inboxButton.hidden = !data.available;
+      showCount(data.unread || 0);
+    } catch (_) { /* keep the last count */ }
+  }
+
+  function setInbox(open) {
+    if (!inbox) return;
+    inbox.hidden = !open;
+    inboxButton.setAttribute("aria-expanded", String(open));
+    if (open) { setPanel(false); loadInbox(); }
+  }
+
+  async function loadInbox() {
+    inboxList.replaceChildren(emptyItem("Loading…"));
+    try {
+      const data = await getJson("/api/inbox");
+      showCount(data.unread || 0);
+      renderInbox(data.items || []);
+    } catch (_) {
+      inboxList.replaceChildren(emptyItem("Couldn't load your inbox."));
+    }
+  }
+
+  function renderInbox(items) {
+    inboxList.replaceChildren();
+    if (!items.length) {
+      inboxList.appendChild(emptyItem("Nothing yet. Add a schedule or an alert, and results will appear here."));
+      return;
+    }
+    items.forEach((n) => {
+      const li = make("li", `inbox-item kind-${n.kind}${n.read ? "" : " unread"}`);
+      const head = make("div", "inbox-head");
+      head.append(make("span", `badge inbox-kind`, KIND_LABELS[n.kind] || n.kind),
+        make("span", "history-meta", dateTime.format(new Date(n.created_at))));
+      li.append(head, make("strong", "history-title", n.title), make("p", "inbox-body", n.body));
+      if (n.sql) {
+        const details = make("details", "sql");
+        details.append(make("summary", "", "Show SQL"), make("pre", "sql", n.sql));
+        li.appendChild(details);
+      }
+      if (!n.read) {
+        li.addEventListener("click", async () => {
+          if (!li.classList.contains("unread")) return;
+          li.classList.remove("unread");
+          const res = await post(`/api/inbox/${n.id}/read`);
+          if (res.ok) showCount((await res.json()).unread || 0);
+        });
+      }
+      inboxList.appendChild(li);
+    });
+  }
+
+  if (inbox && inboxButton) {
+    inboxButton.addEventListener("click", () => setInbox(inbox.hidden));
+    document.getElementById("inbox-close").addEventListener("click", () => setInbox(false));
+    document.getElementById("inbox-read-all").addEventListener("click", async () => {
+      const res = await post("/api/inbox/read-all");
+      if (res.ok) {
+        showCount(0);
+        inboxList.querySelectorAll(".unread").forEach((el) => el.classList.remove("unread"));
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !inbox.hidden) setInbox(false);
+    });
+    document.addEventListener("visibilitychange", refreshInboxCount);
+    refreshInboxCount();
+    setInterval(refreshInboxCount, INBOX_POLL_MS);
   }
 
   async function ask(question) {

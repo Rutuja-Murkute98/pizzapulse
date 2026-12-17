@@ -107,6 +107,12 @@ docker compose up -d --build
 docker compose --profile seed run --rm seed
 ```
 
+The web app and scheduled report worker start together. The worker checks for due schedules every
+`SCHEDULER_POLL_SECONDS` (default 60 seconds).
+
+To run the app and scheduler directly on Windows without Docker, including restart-on-exit task
+setup, see [Phase 2 operations](docs/phase2-operations.md#run-on-windows-without-docker).
+
 The app is then at http://127.0.0.1:8000. For a public server with HTTPS, follow
 [`docs/deployment.md`](docs/deployment.md).
 

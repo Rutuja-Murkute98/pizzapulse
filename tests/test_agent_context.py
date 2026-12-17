@@ -65,12 +65,25 @@ def test_jsonable(value, expected) -> None:  # type: ignore[no-untyped-def]
     assert jsonable(value) == expected
 
 
-def test_history_is_trimmed_and_escaped() -> None:
-    turns = [Turn(f"q{i} <x>", "SELECT 1", f"a{i}") for i in range(5)]
+def test_history_only_contains_catalog_topics_and_periods() -> None:
+    turns = [
+        Turn(f"Sales last week for Person{i} <x>", "SELECT 'private'", f"a{i}") for i in range(5)
+    ]
     text = render_history(turns)
-    assert text.count("Question:") == MAX_HISTORY_TURNS and "q0" not in text and "q4" in text
-    assert "<x>" not in text and "&lt;x&gt;" in text
+    assert text.count("Topics:") == MAX_HISTORY_TURNS
+    assert "revenue" in text and "last week" in text
+    assert "Person" not in text and "private" not in text and "<x>" not in text
+    assert "SELECT" not in text and "a4" not in text
     assert render_history([]) == ""
+
+
+def test_history_cannot_send_personal_data_from_any_turn_field() -> None:
+    secret = "Jane Doe jane@example.com 9876543210"
+    history = [Turn(f"Sales last month for {secret}", f"SELECT '{secret}'", secret)]
+    text = render_history(history)
+    for value in ("Jane", "Doe", "jane@example.com", "9876543210", "SELECT"):
+        assert value not in text
+    assert "revenue" in text and "last month" in text
 
 
 def test_explain_message_reports_truncation() -> None:
