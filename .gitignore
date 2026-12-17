@@ -27,6 +27,7 @@ evals/results/
 evals/cases/candidates/
 phase2-fixtures-*/
 test-tmp-phase2-*/
+test-tmp-phase3-*/
 
 # Docker / DB
 pgdata/

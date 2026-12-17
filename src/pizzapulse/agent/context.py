@@ -14,7 +14,8 @@ from decimal import Decimal
 from typing import Any
 
 from pizzapulse.agent.state import Turn
-from pizzapulse.semantic import DateRange, VisibleStore
+from pizzapulse.semantic import DateRange, VisibleStore, find_date_phrases, load_catalog
+from pizzapulse.semantic.retrieval import detect_metrics
 
 MAX_HISTORY_TURNS = 3
 
@@ -41,16 +42,27 @@ def today_line(now: datetime, today: date) -> str:
 
 
 def render_history(history: Sequence[Turn]) -> str:
-    """Last few turns as a tagged block (empty string if there is no history)."""
+    """Share only catalog topics and recognized periods from earlier turns.
+
+    Free text, SQL and answers can contain names or other personal data that pattern
+    redaction cannot reliably identify. Never put those fields in a model prompt.
+    """
     turns = list(history)[-MAX_HISTORY_TURNS:]
     if not turns:
         return ""
+    catalog = load_catalog()
+    periods = {
+        "today", "yesterday", "this week", "last week", "previous week",
+        "this month", "last month", "previous month", "this year", "last year",
+        "last weekend", "last 7 days", "last 30 days",
+    }
     lines = []
     for i, t in enumerate(turns, start=1):
-        lines.append(f"{i}. Question: {escape(t.question)}")
-        if t.sql:
-            lines.append(f"   SQL: {escape(t.sql)}")
-        lines.append(f"   Answer: {escape(t.answer)}")
+        metrics = detect_metrics(t.question, catalog)
+        dates = [p.lower() for p in find_date_phrases(t.question) if p.lower() in periods]
+        topic = ", ".join(metrics) or "unknown"
+        period = ", ".join(dict.fromkeys(dates)) or "unspecified"
+        lines.append(f"{i}. Topics: {topic}. Periods: {period}.")
     return "<history>\n" + "\n".join(lines) + "\n</history>"
 
 

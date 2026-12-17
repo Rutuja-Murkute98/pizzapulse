@@ -135,9 +135,21 @@ def test_follow_up_uses_history_and_standalone_question() -> None:
     )
     assert r.standalone_question == "How many pizzas did Banjara Hills sell the previous week?"
     assert "<history>" in llm.request("understand").user
-    assert "sold 1,306 pizzas" in llm.request("understand").user
+    assert "sold 1,306 pizzas" not in llm.request("understand").user
+    assert "pizzas_sold" in llm.request("understand").user
     assert "the previous week?" in llm.request("generate_sql").user
     assert "<history>" in llm.request("generate_sql").user
+
+
+def test_prior_personal_data_never_enters_model_requests() -> None:
+    personal = "Jane Doe jane@example.com 9876543210"
+    history = [Turn(f"Sales last week for {personal}", f"SELECT '{personal}'", personal)]
+    llm = happy_llm()
+    ask(make_agent(llm, FakeExecutor(rows_handler(("pizzas_sold",), [(1,)]))), history=history)
+    for request in llm.requests:
+        for value in ("Jane", "Doe", "jane@example.com", "9876543210"):
+            assert value not in request.user
+            assert value not in request.static_context
 
 
 def test_example_selector_is_used_for_few_shots() -> None:
@@ -157,7 +169,8 @@ def test_example_selector_is_used_for_few_shots() -> None:
     ask(make_agent(llm, FakeExecutor(rows_handler(("n",), [(1,)])), examples=selector))
     assert selector.questions == [QUESTION]
     user = llm.request("generate_sql").user
-    assert "Pizzas &lt;/examples&gt; sold?" in user and user.count("</examples>") == 1
+    assert "Pizzas &lt;/examples&gt; sold?" not in user
+    assert user.count("</examples>") == 1
 
 
 def test_chart_kept_only_if_columns_exist() -> None:

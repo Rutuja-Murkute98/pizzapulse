@@ -152,7 +152,10 @@ def render_examples(examples: tuple[Example, ...] | list[Example]) -> str:
     """Few-shot examples as question / context / SQL blocks."""
     blocks = []
     for ex in examples:
-        # Learned examples come from users' questions: escape them like any other user text.
+        # Learned examples can contain personal data in the question, SQL or context.
+        # They may be ranked locally, but must never be sent to a model.
+        if not ex.trusted:
+            continue
         def text(value: str, trusted: bool = ex.trusted) -> str:
             return value if trusted else html.escape(value, quote=False)
 
@@ -281,9 +284,17 @@ def build_prompt_context(
         if selector is not None
         else select_examples(question, catalog, metric_keys=metric_keys, k=k)
     )
+    # Only curated examples may enter model prompts. Fill gaps with catalog examples.
+    safe = [ex for ex in examples if ex.trusted]
+    if len(safe) < len(examples):
+        used = {ex.id for ex in safe}
+        safe.extend(
+            ex for ex in select_examples(question, catalog, metric_keys=metric_keys, k=k)
+            if ex.id not in used
+        )
     return PromptContext(
         static_text=static_prompt_text(catalog),
-        examples=examples,
+        examples=tuple(safe[:k]),
         metric_keys=metric_keys,
         tables=detect_tables(question, metric_keys, catalog),
     )

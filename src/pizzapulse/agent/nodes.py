@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
@@ -70,6 +71,7 @@ DEFAULT_PERIOD = "last 30 days"
 _STORES_SQL = "SELECT store_id, store_code, store_name FROM stores ORDER BY store_id"
 _SPECIAL_DAYS_SQL = "SELECT name, day FROM special_days ORDER BY day"
 _SUMMARY_SQL = "SELECT max(order_date_ist) AS summary_through FROM daily_store_sales"
+_ORDERS_THROUGH_SQL = "SELECT max(order_date_ist) AS orders_through FROM orders"
 
 
 class Executor(Protocol):
@@ -372,6 +374,9 @@ class AgentNodes:
         """LLM: plain-English answer and chart suggestion, from masked and capped rows."""
         masked, result = state["masked"], state["result"]
         assumptions = self.assumptions(state)
+        coverage = self._coverage_warning(state)
+        if coverage:
+            assumptions.append(coverage)
         shown = masked.rows[: self.deps.explain_row_limit]
         question = state["understanding"].standalone_question.strip() or state["question"]
         user = ctx.explain_message(
@@ -388,14 +393,41 @@ class AgentNodes:
             explanation: Explanation = _parse(Explanation, data)
         except LLMError as exc:
             logger.warning("explain failed, returning rows without a summary: %s", exc)
-            return {**update, "answer": messages.EXPLAIN_FALLBACK, "chart": NO_CHART}
+            answer = messages.EXPLAIN_FALLBACK
+            return {
+                **update,
+                "answer": f"{answer} {coverage}" if coverage else answer,
+                "chart": NO_CHART,
+            }
+        answer = explanation.answer.strip()
         return {
             **update,
-            "answer": explanation.answer.strip(),
+            "answer": f"{answer} {coverage}" if coverage else answer,
             "chart": self._checked_chart(explanation.chart, masked.columns),
             "follow_ups": clean_follow_ups(explanation.follow_ups, question),
             "usage": [usage],
         }
+
+    def _coverage_warning(self, state: AgentState) -> str:
+        """Report the latest observed order date for the requested stores and periods."""
+        periods = state.get("date_ranges", [])
+        if not periods:
+            return ""
+        stores = state.get("store_filter", [])
+        scope = StoreScope.of(s.store_id for s in stores) if stores else state["scope"]
+        try:
+            result = self.deps.executor.run(validate_sql(_ORDERS_THROUGH_SQL, max_rows=1), scope)
+        except (QueryExecutionError, DatabaseUnavailableError):
+            return "Data coverage could not be established for this period."
+        through = result.rows[0][0] if result.rows else None
+        if not isinstance(through, date):
+            return "Data coverage could not be established for these stores."
+        if any(period.last_day > through for period in periods):
+            return (
+                "Data may be incomplete. The latest available order date for these stores is "
+                f"{through:%d %b %Y}."
+            )
+        return ""
 
     @staticmethod
     def _checked_chart(chart: Chart, columns: tuple[str, ...]) -> Chart:

@@ -118,6 +118,8 @@ class HybridExampleSelector:
             return list(self._learned)
 
     def _semantic(self, question: str, candidates: Sequence[Example]) -> list[Example]:
+        # User-derived examples can contain personal data. Keep them out of external embeddings.
+        candidates = [ex for ex in candidates if ex.trusted]
         if self._embedder is None or self._bank is None or not candidates:
             return []
         model = self._embedder.model
