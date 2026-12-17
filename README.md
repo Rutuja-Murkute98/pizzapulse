@@ -9,33 +9,6 @@ imperfect example for unfamiliar questions, so inspect the SQL and results.
 
 [![CI](https://github.com/Rutuja-Murkute98/pizzapulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rutuja-Murkute98/pizzapulse/actions/workflows/ci.yml)
 
-## See it in action
-
-<img src="docs/assets/demo-mode.gif" width="600" alt="15-second local demo showing a question, its result, SQL and a pizza ranking">
-
-*Demo mode · synthetic data · 15-second walkthrough.*
-
-### Results
-
-<table>
-  <tr>
-    <td align="center">
-      <a href="docs/assets/orders-demo.png"><img src="docs/assets/orders-thumb.png" width="260" alt="Synthetic pizza count question and result"></a><br>
-      Pizza count
-    </td>
-    <td align="center">
-      <a href="docs/assets/pizzas-demo.png"><img src="docs/assets/pizzas-thumb.png" width="260" alt="Synthetic top-five pizza chart"></a><br>
-      Top pizzas
-    </td>
-    <td align="center">
-      <a href="docs/assets/sql-demo.png"><img src="docs/assets/sql-thumb.png" width="260" alt="SQL for the synthetic pizza count"></a><br>
-      SQL inspection
-    </td>
-  </tr>
-</table>
-
-*Demo mode · synthetic data. Click a screenshot to view it at full size.*
-
 ## Features
 
 - Store-scoped analytics with PostgreSQL row-level security and separate database roles
@@ -142,3 +115,24 @@ The scratch database is disposable and data-load tests can clear it.
 
 Live Claude, staging, full Docker runtime, reboot recovery and automatic data retention
 remain unverified.
+
+## Results
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="docs/assets/orders-demo.png"><img src="docs/assets/orders-thumb.png" width="260" alt="Synthetic pizza count question and result"></a><br>
+      Pizza count
+    </td>
+    <td align="center">
+      <a href="docs/assets/pizzas-demo.png"><img src="docs/assets/pizzas-thumb.png" width="260" alt="Synthetic top-five pizza chart"></a><br>
+      Top pizzas
+    </td>
+    <td align="center">
+      <a href="docs/assets/sql-demo.png"><img src="docs/assets/sql-thumb.png" width="260" alt="SQL for the synthetic pizza count"></a><br>
+      SQL inspection
+    </td>
+  </tr>
+</table>
+
+*Demo mode · synthetic data. Click a screenshot to view it at full size.*
