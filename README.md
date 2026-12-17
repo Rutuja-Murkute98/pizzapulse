@@ -11,19 +11,30 @@ imperfect example for unfamiliar questions, so inspect the SQL and results.
 
 ## See it in action
 
-![15-second local demo showing a question, its result, SQL and a pizza ranking](docs/assets/demo-mode.gif)
+<img src="docs/assets/demo-mode.gif" width="600" alt="15-second local demo showing a question, its result, SQL and a pizza ranking">
 
 *Demo mode · synthetic data · 15-second walkthrough.*
 
 ### Results
 
-| Pizza count | Top pizzas |
-|---|---|
-| ![Demo mode, synthetic Banjara Hills pizza count](docs/assets/orders-demo.png) | ![Demo mode, synthetic top-five pizza chart and table](docs/assets/pizzas-demo.png) |
+<table>
+  <tr>
+    <td align="center">
+      <a href="docs/assets/orders-demo.png"><img src="docs/assets/orders-thumb.png" width="260" alt="Synthetic pizza count question and result"></a><br>
+      Pizza count
+    </td>
+    <td align="center">
+      <a href="docs/assets/pizzas-demo.png"><img src="docs/assets/pizzas-thumb.png" width="260" alt="Synthetic top-five pizza chart"></a><br>
+      Top pizzas
+    </td>
+    <td align="center">
+      <a href="docs/assets/sql-demo.png"><img src="docs/assets/sql-thumb.png" width="260" alt="SQL for the synthetic pizza count"></a><br>
+      SQL inspection
+    </td>
+  </tr>
+</table>
 
-**Inspect the query** · Demo mode, synthetic data
-
-![Demo mode showing the SQL for the synthetic pizza count](docs/assets/sql-demo.png)
+*Demo mode · synthetic data. Click a screenshot to view it at full size.*
 
 ## Features
 
