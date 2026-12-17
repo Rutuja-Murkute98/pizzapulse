@@ -52,9 +52,19 @@ def render_history(history: Sequence[Turn]) -> str:
         return ""
     catalog = load_catalog()
     periods = {
-        "today", "yesterday", "this week", "last week", "previous week",
-        "this month", "last month", "previous month", "this year", "last year",
-        "last weekend", "last 7 days", "last 30 days",
+        "today",
+        "yesterday",
+        "this week",
+        "last week",
+        "previous week",
+        "this month",
+        "last month",
+        "previous month",
+        "this year",
+        "last year",
+        "last weekend",
+        "last 7 days",
+        "last 30 days",
     }
     lines = []
     for i, t in enumerate(turns, start=1):

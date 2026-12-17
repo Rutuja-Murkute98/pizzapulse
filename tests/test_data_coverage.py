@@ -51,11 +51,13 @@ def test_coverage_warning_for_resolved_period(phrase, through, expected):
     period = resolve_date_phrase(phrase, NOW)
     from pizzapulse.semantic import VisibleStore
 
-    warning = nodes._coverage_warning({
-        "scope": StoreScope.of([1, 2]),
-        "store_filter": [VisibleStore(1, "HYD-BJH", "Banjara Hills")],
-        "date_ranges": [period],
-    })
+    warning = nodes._coverage_warning(
+        {
+            "scope": StoreScope.of([1, 2]),
+            "store_filter": [VisibleStore(1, "HYD-BJH", "Banjara Hills")],
+            "date_ranges": [period],
+        }
+    )
     assert executor.coverage_scopes == [(1,)]
     assert expected in warning
     if not expected:

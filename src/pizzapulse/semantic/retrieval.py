@@ -156,6 +156,7 @@ def render_examples(examples: tuple[Example, ...] | list[Example]) -> str:
         # They may be ranked locally, but must never be sent to a model.
         if not ex.trusted:
             continue
+
         def text(value: str, trusted: bool = ex.trusted) -> str:
             return value if trusted else html.escape(value, quote=False)
 
@@ -289,7 +290,8 @@ def build_prompt_context(
     if len(safe) < len(examples):
         used = {ex.id for ex in safe}
         safe.extend(
-            ex for ex in select_examples(question, catalog, metric_keys=metric_keys, k=k)
+            ex
+            for ex in select_examples(question, catalog, metric_keys=metric_keys, k=k)
             if ex.id not in used
         )
     return PromptContext(

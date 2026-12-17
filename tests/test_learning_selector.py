@@ -148,8 +148,9 @@ def test_learned_example_text_is_excluded_from_prompts() -> None:
 
 def test_personal_data_in_learned_examples_never_reaches_embeddings_or_prompts() -> None:
     personal = "Jane Doe jane@example.com 9876543210"
-    learned = LearnedExample(10, f"Sales for {personal}", f"SELECT '{personal}'", personal,
-                             "approved", WHEN)
+    learned = LearnedExample(
+        10, f"Sales for {personal}", f"SELECT '{personal}'", personal, "approved", WHEN
+    )
 
     class RecordingEmbedder(FakeEmbedder):
         def __init__(self) -> None:
