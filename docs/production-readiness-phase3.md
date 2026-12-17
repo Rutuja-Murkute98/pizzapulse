@@ -4,7 +4,7 @@ This is the production-readiness plan's Phase 3. It is separate from the histori
 phase numbering in [`plan.md`](../plan.md), where Phase 3 means synthetic data. Do not renumber or
 reinterpret the historical entries in `plan.md`.
 
-**Status: free test suite and evaluations completed. Paid API checks await approval.** The current local
+**Status: free test suite and evaluations completed. Paid Claude checks — Not verified (deferred).** The current local
 demo database has order data through **2026-11-15**. A November 1–30 question therefore returns
 partial-month data.
 
