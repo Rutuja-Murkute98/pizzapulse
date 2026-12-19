@@ -135,7 +135,12 @@ class DemoLLM:
             sql = sql.replace(f"< DATE '{ends[0]}'", f"< DATE '{end}'")
         store_ids = _STORE_FILTER.findall(context.split("Store filter", 1)[-1])
         if store_ids:
-            sql = re.sub(r"o\.store_id = \d+", f"o.store_id IN ({', '.join(store_ids)})", sql)
+            predicate = f"o.store_id IN ({', '.join(store_ids)})"
+            sql, replaced = re.subn(r"o\.store_id = \d+", predicate, sql)
+            # Show the scope in simple catalog examples too. The executor enforces
+            # the resolved subset independently for every template, including joins.
+            if not replaced and sql.count("FROM orders o WHERE ") == 1:
+                sql = sql.replace("FROM orders o WHERE ", f"FROM orders o WHERE {predicate} AND ")
         else:
             sql = re.sub(r" AND o\.store_id = \d+", "", sql)
         return {

@@ -70,7 +70,7 @@ def test_happy_path() -> None:
     assert llm.steps() == ["understand", "generate_sql", "explain"]
     assert [u.step for u in r.usage] == ["understand", "generate_sql", "explain"]
     assert r.request_id == "req-1"
-    assert executor.queries[0][1] == BOTH  # the session's scope, unchanged
+    assert executor.queries[0][1] == StoreScope.of([1])  # narrowed to Banjara Hills
     assert r.standalone_question == QUESTION
 
 
@@ -310,6 +310,7 @@ def test_database_error_is_repaired() -> None:
     calls = {"n": 0}
 
     def handler(q, s):  # type: ignore[no-untyped-def]
+        assert s == StoreScope.of([1])
         calls["n"] += 1
         if calls["n"] == 1:
             raise QueryExecutionError('column "qty" does not exist', sqlstate="42703")

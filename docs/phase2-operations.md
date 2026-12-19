@@ -157,3 +157,27 @@ before using it. [Fly.io source builds](https://fly.io/learn/deploy-without-dock
 
 These are options to evaluate, not a deployment selection. No hosting account, paid service, or
 deployment was created as part of this guide.
+
+
+## Native chat retention
+
+Keep chat turns for 90 days. Run the maintenance job separately from the app and scheduler.
+Only the maintenance process should receive CHAT_MAINTENANCE_DATABASE_URL, through its protected
+environment. Use a dedicated login with database CONNECT, USAGE on schema app, SELECT on
+app.chat_turns.created_at and DELETE on app.chat_turns. Do not grant DELETE to the web role.
+Do not put the connection string in task arguments or the shared runtime file.
+
+From the repository root, preview the eligible count with
+`.venv\Scripts\python.exe -m scripts.prune_chat`. Verify the target and review the count and
+backup policy before enabling deletion. For a daily Windows Task Scheduler job use the absolute
+path to the same Python executable, working directory set to the repository root, and arguments
+`-m scripts.prune_chat --apply`. Run under the maintenance account with its protected environment,
+capture the exit status and investigate any nonzero result. Re-run the preview to verify cleanup.
+The job is opt-in. Installing the code alone never schedules deletion.
+
+Turns exactly 90 days old remain until the next run. Deleting older turns cascades to feedback
+and clears learned-example source links. Learned example text, saved questions, schedules,
+evaluation files and backups have separate lifetimes. Review these separately before deployment.
+New chat records mask common emails and Indian mobile numbers. This does not anonymize all
+personal data or rewrite historical records. Password changes invalidate other browser sessions.
+Personal API tokens remain independently revocable on the tokens page.

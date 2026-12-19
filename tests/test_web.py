@@ -404,3 +404,9 @@ def test_chat_page_labels_demo_mode(client, backend) -> None:  # type: ignore[no
     assert 'class="demo-pill"' in client.get("/chat").get_data(as_text=True)
     backend.demo_mode = False
     assert 'class="demo-pill"' not in client.get("/chat").get_data(as_text=True)
+
+
+def test_history_redacts_contact_details(client, repo):
+    _login(client, "area")
+    assert _ask(client, "Sales for me@example.org or +91 98765 43210?").status_code == 200
+    assert repo.turns[-1][2] == "Sales for [redacted] or [redacted]?"
