@@ -49,7 +49,11 @@ def current_manager() -> Manager | None:
     manager_id = session.get("manager_id")
     if isinstance(manager_id, int):
         found = services().repository.get_manager(manager_id)
-        if found is not None and found.can_sign_in:
+        if (
+            found is not None
+            and found.can_sign_in
+            and session.get("password_revision") == found.password_revision
+        ):
             manager = found
     g.manager = manager
     return manager

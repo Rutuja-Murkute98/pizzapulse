@@ -71,7 +71,18 @@ DEFAULT_PERIOD = "last 30 days"
 _STORES_SQL = "SELECT store_id, store_code, store_name FROM stores ORDER BY store_id"
 _SPECIAL_DAYS_SQL = "SELECT name, day FROM special_days ORDER BY day"
 _SUMMARY_SQL = "SELECT max(order_date_ist) AS summary_through FROM daily_store_sales"
-_ORDERS_THROUGH_SQL = "SELECT max(order_date_ist) AS orders_through FROM orders"
+
+
+def _requested_scope(state: AgentState) -> StoreScope:
+    """Restrict execution independently of the SQL chosen by the model."""
+    authorized = state["scope"]
+    stores = state.get("store_filter", [])
+    if not stores:
+        return authorized
+    requested = {store.store_id for store in stores}
+    if not requested.issubset(authorized.store_ids):
+        raise ValueError("Resolved store outside authorized scope")
+    return StoreScope.of(requested)
 
 
 class Executor(Protocol):
@@ -323,7 +334,7 @@ class AgentNodes:
     def execute(self, state: AgentState) -> dict[str, Any]:
         """Code: run read-only, store-scoped, with timeouts."""
         try:
-            result = self.deps.executor.run(state["validated"], state["scope"])
+            result = self.deps.executor.run(state["validated"], _requested_scope(state))
         except QueryTimeoutError:
             return {"route": "fail", "error_code": "timeout"}
         except QueryRejectedError:
@@ -413,19 +424,37 @@ class AgentNodes:
         periods = state.get("date_ranges", [])
         if not periods:
             return ""
-        stores = state.get("store_filter", [])
-        scope = StoreScope.of(s.store_id for s in stores) if stores else state["scope"]
-        try:
-            result = self.deps.executor.run(validate_sql(_ORDERS_THROUGH_SQL, max_rows=1), scope)
-        except (QueryExecutionError, DatabaseUnavailableError):
-            return "Data coverage could not be established for this period."
-        through = result.rows[0][0] if result.rows else None
-        if not isinstance(through, date):
-            return "Data coverage could not be established for these stores."
-        if any(period.last_day > through for period in periods):
+        scope = _requested_scope(state)
+        unknown = "Data coverage could not be established for all requested stores."
+        gaps = False
+        for period in periods:
+            # Count observed days, not orders. A quiet day can also mean missing input.
+            sql = (
+                "SELECT store_id, max(order_date_ist) AS orders_through, "
+                "count(DISTINCT order_date_ist) FILTER (WHERE "
+                f"{period.sql_condition()}) AS observed_days FROM orders GROUP BY store_id"
+            )
+            try:
+                result = self.deps.executor.run(
+                    validate_sql(sql, max_rows=len(scope.store_ids)), scope
+                )
+            except (QueryExecutionError, DatabaseUnavailableError):
+                return unknown
+            if result.truncated or {row[0] for row in result.rows} != set(scope.store_ids):
+                return unknown
+            if any(not isinstance(row[1], date) for row in result.rows):
+                return unknown
+            through = min(row[1] for row in result.rows)
+            if period.last_day > through:
+                return (
+                    "Data may be incomplete. The latest available order date for at least "
+                    f"one requested store is {through:%d %b %Y}."
+                )
+            gaps |= any(row[2] < period.days for row in result.rows)
+        if gaps:
             return (
-                "Data may be incomplete. The latest available order date for these stores is "
-                f"{through:%d %b %Y}."
+                "Data may be incomplete. At least one store has days with no recorded "
+                "orders. These may be zero-sales days or missing data."
             )
         return ""
 

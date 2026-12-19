@@ -30,6 +30,8 @@ class Manager:
     is_active: bool
     approval_status: str = "approved"  # pending | approved | rejected
 
+    password_revision: str = "initial"
+
     @property
     def is_admin(self) -> bool:
         """Admins approve sign-ups; they see no store data."""
@@ -123,8 +125,8 @@ class Repository(Protocol):
         """Update last_login_at."""
         ...
 
-    def update_password(self, manager_id: int, password_hash: str) -> None:
-        """Store a new password hash."""
+    def update_password(self, manager_id: int, password_hash: str) -> str:
+        """Store a new hash and return its session revision."""
         ...
 
     def store_directory(self) -> list[StoreEntry]:
@@ -198,6 +200,7 @@ class Repository(Protocol):
         ...
 
 
+_REVISION = "COALESCE(EXTRACT(EPOCH FROM password_changed_at)::text, 'initial')"
 _MANAGER_COLS = "manager_id, username, display_name, manager_role, is_active, approval_status"
 
 
@@ -210,16 +213,17 @@ class PgRepository:
     def find_by_username(self, username: str) -> tuple[Manager, str] | None:
         with self._pool.connection() as conn:
             row = conn.execute(
-                f"SELECT {_MANAGER_COLS}, password_hash FROM app.managers "
+                f"SELECT {_MANAGER_COLS}, {_REVISION}, password_hash FROM app.managers "
                 "WHERE lower(username) = lower(%s)",
                 (username,),
             ).fetchone()
-        return (Manager(*row[:6]), row[6]) if row else None
+        return (Manager(*row[:-1]), row[-1]) if row else None
 
     def get_manager(self, manager_id: int) -> Manager | None:
         with self._pool.connection() as conn:
             row = conn.execute(
-                f"SELECT {_MANAGER_COLS} FROM app.managers WHERE manager_id = %s", (manager_id,)
+                f"SELECT {_MANAGER_COLS}, {_REVISION} FROM app.managers WHERE manager_id = %s",
+                (manager_id,),
             ).fetchone()
         return Manager(*row) if row else None
 
@@ -244,13 +248,17 @@ class PgRepository:
                 "UPDATE app.managers SET last_login_at = now() WHERE manager_id = %s", (manager_id,)
             )
 
-    def update_password(self, manager_id: int, password_hash: str) -> None:
+    def update_password(self, manager_id: int, password_hash: str) -> str:
         with self._pool.connection() as conn:
-            conn.execute(
-                "UPDATE app.managers SET password_hash = %s, password_changed_at = now() "
-                "WHERE manager_id = %s",
+            row = conn.execute(
+                "UPDATE app.managers SET password_hash = %s, "
+                "password_changed_at = clock_timestamp() "
+                f"WHERE manager_id = %s RETURNING {_REVISION}",
                 (password_hash, manager_id),
-            )
+            ).fetchone()
+            if row is None:
+                raise LookupError("Account no longer exists")
+            return str(row[0])
 
     def store_directory(self) -> list[StoreEntry]:
         with self._pool.connection() as conn:

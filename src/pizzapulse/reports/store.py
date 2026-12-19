@@ -7,7 +7,7 @@ time advances only after a run finishes, so a stopped worker's claim can be retr
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
@@ -112,8 +112,9 @@ class ScheduleStore(Protocol):
         next_run_at: datetime,
         consecutive_failures: int,
         pause: bool,
-    ) -> None:
-        """Record the result, advance the schedule, update failures and release its claim."""
+        claimed_at: datetime,
+    ) -> bool:
+        """Finish only the matching lease. Return False if another worker has reclaimed it."""
         ...
 
     def notify(
@@ -270,7 +271,7 @@ class PgScheduleStore:
                 "ORDER BY next_run_at LIMIT %s FOR UPDATE SKIP LOCKED",
                 (now, now - CLAIM_LEASE, limit),
             ).fetchall()
-            claimed = [_schedule(r) for r in rows]
+            claimed = [replace(_schedule(r), claimed_at=now) for r in rows]
             for s in claimed:
                 conn.execute(
                     "UPDATE app.schedules SET claimed_at = %s WHERE schedule_id = %s",
@@ -286,15 +287,25 @@ class PgScheduleStore:
         next_run_at: datetime,
         consecutive_failures: int,
         pause: bool,
-    ) -> None:
+        claimed_at: datetime,
+    ) -> bool:
         with self._pool.connection() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE app.schedules SET last_run_at = %s, last_status = %s, "
                 "next_run_at = %s, claimed_at = NULL, consecutive_failures = %s, "
                 "paused = paused OR %s "
-                "WHERE schedule_id = %s AND claimed_at IS NOT NULL",
-                (when, status[:200], next_run_at, consecutive_failures, pause, schedule_id),
+                "WHERE schedule_id = %s AND claimed_at = %s",
+                (
+                    when,
+                    status[:200],
+                    next_run_at,
+                    consecutive_failures,
+                    pause,
+                    schedule_id,
+                    claimed_at,
+                ),
             )
+            return cur.rowcount == 1
 
     def notify(
         self,

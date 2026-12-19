@@ -99,7 +99,11 @@ class FakeExecutor:
         if "AS summary_through" in query.sql:
             return result(("summary_through",), [(SUMMARY_THROUGH,)], query.sql)
         if "AS orders_through" in query.sql:
-            return result(("orders_through",), [(date(2026, 11, 15),)], query.sql)
+            return result(
+                ("store_id", "orders_through", "observed_days"),
+                [(sid, date(2026, 11, 15), 365) for sid in scope.store_ids],
+                query.sql,
+            )
         self.queries.append((query.sql, scope))
         if self.handler is None:
             raise AssertionError(f"unexpected query: {query.sql}")

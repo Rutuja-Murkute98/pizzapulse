@@ -24,7 +24,8 @@ NOW = datetime(2026, 12, 16, 9, tzinfo=IST)
 
 
 class CoverageExecutor(FakeExecutor):
-    def __init__(self, dates):
+    def __init__(self, dates, days=30):
+        self.days = days
         super().__init__(lambda q, s: result(("count",), [(4,)], q.sql))
         self.dates = dates
         self.coverage_scopes = []
@@ -32,8 +33,8 @@ class CoverageExecutor(FakeExecutor):
     def run(self, query, scope):
         if "AS orders_through" in query.sql:
             self.coverage_scopes.append(scope.store_ids)
-            dates = [self.dates[s] for s in scope.store_ids if self.dates.get(s)]
-            return result(("orders_through",), [(max(dates) if dates else None,)], query.sql)
+            rows = [(s, self.dates[s], self.days) for s in scope.store_ids if self.dates.get(s)]
+            return result(("store_id", "orders_through", "observed_days"), rows, query.sql)
         return super().run(query, scope)
 
 
@@ -106,3 +107,34 @@ def test_coverage_warning_with_scoped_test_database():
         assert warning(1, through + timedelta(days=1)) == ""
         assert through.strftime("%d %b %Y") in warning(1, through + timedelta(days=2))
         assert "could not be established" in warning(2147483647, through + timedelta(days=2))
+
+
+@pytest.mark.parametrize(
+    ("second", "days", "message"),
+    [
+        (date(2026, 11, 15), 15, "15 Nov 2026"),
+        (None, 30, "could not be established"),
+        (date(2026, 11, 30), 29, "no recorded orders"),
+        (date(2026, 11, 30), 30, ""),
+    ],
+)
+def test_each_requested_store_and_day_is_checked(second, days, message):
+    executor = CoverageExecutor({1: date(2026, 11, 30), 2: second}, days)
+    nodes = AgentNodes(AgentDeps(llm=FakeLLM(), executor=executor, catalog=load_catalog()))
+    warning = nodes._coverage_warning(
+        {"scope": StoreScope.of([1, 2]), "date_ranges": [resolve_date_phrase("last month", NOW)]}
+    )
+    assert message in warning if message else not warning
+
+
+def test_coverage_failure_does_not_claim_complete_data():
+    from pizzapulse.db import DatabaseUnavailableError
+
+    class Offline(FakeExecutor):
+        def run(self, query, scope):
+            raise DatabaseUnavailableError("offline")
+
+    nodes = AgentNodes(AgentDeps(llm=FakeLLM(), executor=Offline(), catalog=load_catalog()))
+    assert "could not be established" in nodes._coverage_warning(
+        {"scope": StoreScope.of([1]), "date_ranges": [resolve_date_phrase("last month", NOW)]}
+    )

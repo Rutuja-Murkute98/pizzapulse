@@ -39,10 +39,11 @@ def _home_for(manager_is_admin: bool) -> str:
     return url_for("admin.approvals" if manager_is_admin else "pages.chat")
 
 
-def _start_session(manager_id: int) -> None:
+def _start_session(manager_id: int, revision: str) -> None:
     session.clear()  # fresh session contents: prevents session fixation
     session.permanent = True
     session["manager_id"] = manager_id
+    session["password_revision"] = revision
     csrf_token()
 
 
@@ -90,7 +91,7 @@ def login_submit() -> ResponseReturnValue:
     if manager.approval_status != "approved":
         return fail(REJECTED_LOGIN, 403, username)
 
-    _start_session(manager.manager_id)
+    _start_session(manager.manager_id, manager.password_revision)
     services().repository.record_login(manager.manager_id)
     logger.info("sign-in ok: manager_id=%s", manager.manager_id)
     return redirect(_home_for(manager.is_admin))
@@ -203,8 +204,10 @@ def change_password_submit() -> ResponseReturnValue:
     if errors:
         return fail(errors.errors)
 
-    services().repository.update_password(manager.manager_id, generate_password_hash(new))
-    _start_session(manager.manager_id)  # new session after a credential change
+    revision = services().repository.update_password(
+        manager.manager_id, generate_password_hash(new)
+    )
+    _start_session(manager.manager_id, revision)  # new session after a credential change
     logger.info("password changed: manager_id=%s", manager.manager_id)
     flash("Your password has been changed.")
     return redirect(_home_for(manager.is_admin))

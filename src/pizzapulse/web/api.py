@@ -16,6 +16,7 @@ from flask.typing import ResponseReturnValue
 
 from pizzapulse.agent import AgentResponse, Progress, Turn
 from pizzapulse.db import StoreScope
+from pizzapulse.db.masking import redact_text
 from pizzapulse.web.context import (
     api_login_required,
     conversation_id,
@@ -95,12 +96,12 @@ def _finish(req: _ChatRequest, result: AgentResponse) -> dict[str, Any]:
     turn_id = svc.repository.save_turn(
         req.manager_id,
         req.conversation_id,
-        req.question,
+        redact_text(req.question)[0],
         result.status,
-        result.sql,
-        result.answer[:ANSWER_SUMMARY_CHARS],
-        standalone_question=result.standalone_question,
-        assumptions=result.assumptions,
+        redact_text(result.sql)[0] if result.sql else result.sql,
+        redact_text(result.answer)[0][:ANSWER_SUMMARY_CHARS],
+        standalone_question=redact_text(result.standalone_question)[0],
+        assumptions=[redact_text(item)[0] for item in result.assumptions],
     )
     logger.info(
         "chat manager_id=%s status=%s rows=%d llm_calls=%d",
