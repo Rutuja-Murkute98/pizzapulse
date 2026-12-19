@@ -7,6 +7,8 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+import psycopg
+
 DEFAULT_DB = Path(__file__).resolve().parents[3] / "instance" / "llm-budget.sqlite3"
 
 
@@ -67,3 +69,59 @@ class Budget:
                     "SET until=max(until,excluded.until)",
                     (model, time.time() + delay),
                 )
+
+
+class PostgresBudget(Budget):
+    """Persistent shared reservations across ephemeral web and scheduler workers."""
+
+    def __init__(self, cap: int | None, conninfo: str):
+        self.cap = cap if cap is not None else 350
+        self._conninfo = conninfo
+
+    def reserve(self, provider: str, model: str, estimate: int = 0) -> tuple[int | None, str]:
+        with psycopg.connect(self._conninfo, connect_timeout=10) as db:
+            db.execute("SELECT pg_advisory_xact_lock(38177521)")
+            db.execute(
+                "DELETE FROM app.llm_attempts WHERE started <= now()-interval '24 hours' "
+                "AND (retry_at IS NULL OR retry_at <= now())"
+            )
+            stats = db.execute(
+                """
+                SELECT count(*),count(*) FILTER (WHERE provider='openrouter'),
+                       count(*) FILTER (WHERE model=%(model)s),
+                       coalesce(sum(tokens) FILTER (WHERE model=%(model)s),0),
+                       count(*) FILTER (WHERE model=%(model)s
+                           AND started>now()-interval '61 seconds'),
+                       coalesce(sum(tokens) FILTER (WHERE model=%(model)s
+                           AND started>now()-interval '61 seconds'),0),
+                       bool_or(model=%(model)s AND retry_at>now())
+                FROM app.llm_attempts
+            """,
+                {"model": model},
+            ).fetchone()
+            assert stats is not None
+            total, router, count, tokens, recent, used, cooling = stats
+            if cooling:
+                return None, "cooldown"
+            if total >= self.cap or (provider == "openrouter" and router >= 40):
+                return None, "daily_cap"
+            if provider == "groq":
+                if count >= 85 or tokens >= 170000:
+                    return None, "model_cap"
+                if estimate and (recent >= 8 or used + estimate > 7600):
+                    return None, "minute_cap"
+            row = db.execute(
+                "INSERT INTO app.llm_attempts(provider,model,tokens) "
+                "VALUES(%s,%s,%s) RETURNING ticket",
+                (provider, model, estimate),
+            ).fetchone()
+            assert row is not None
+            return int(row[0]), ""
+
+    def finish(self, ticket: int, model: str, status: str, tokens: int, delay: float) -> None:
+        with psycopg.connect(self._conninfo, connect_timeout=10) as db:
+            db.execute(
+                "UPDATE app.llm_attempts SET tokens=%s,status=%s, "
+                "retry_at=clock_timestamp()+%s*interval '1 second' WHERE ticket=%s AND model=%s",
+                (tokens, status, delay, ticket, model),
+            )

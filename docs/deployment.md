@@ -1,5 +1,7 @@
 # Deployment
 
+For Phase 3 use the [native free deployment guide](free-deployment.md) and [verification record](phase3-results.md). Hosted checks remain pending.
+
 PizzaPulse runs as three containers plus two optional helpers, all in `docker-compose.yml`:
 
 | Service | What it is | When it runs |

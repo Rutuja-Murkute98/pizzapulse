@@ -40,8 +40,14 @@ def build_agent_deps(
     llm: LLMClient
     if settings.llm.mode == "free":
         from pizzapulse.agent.free import FreeClient
+        from pizzapulse.agent.quota import PostgresBudget
 
-        llm = FreeClient(settings.free_llm, catalog)
+        budget = (
+            PostgresBudget(settings.free_llm.daily_request_cap, settings.database.app_conninfo())
+            if settings.free_llm.persistent
+            else None
+        )
+        llm = FreeClient(settings.free_llm, catalog, budget=budget)
     elif settings.llm.mode == "demo":
         llm = DemoLLM(catalog)
     else:

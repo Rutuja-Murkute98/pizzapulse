@@ -677,4 +677,14 @@ CREATE POLICY store_scope ON analytics.promotions  FOR SELECT
 CREATE POLICY store_scope ON analytics.customers   FOR SELECT
     USING (EXISTS (SELECT 1 FROM analytics.orders o WHERE o.customer_id = customers.customer_id));
 
+CREATE TABLE IF NOT EXISTS app.llm_attempts (
+    ticket bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    started timestamptz NOT NULL DEFAULT clock_timestamp(),
+    provider text NOT NULL,
+    model text NOT NULL,
+    tokens integer NOT NULL,
+    status text NOT NULL DEFAULT 'pending',
+    retry_at timestamptz
+);
+
 COMMIT;

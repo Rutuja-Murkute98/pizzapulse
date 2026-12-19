@@ -40,6 +40,12 @@
 \endif
 
 BEGIN;
+SELECT (:'app_user' = :'readonly_user' OR current_user IN (:'app_user', :'readonly_user')
+        OR length(:'app_password') = 0 OR length(:'readonly_password') = 0) AS invalid_roles \gset
+\if :invalid_roles
+    \echo 'Use two distinct non-owner roles with nonempty credentials'
+    \quit 3
+\endif
 
 -- -----------------------------------------------------------------------------
 -- 1. Create roles if missing (CREATE ROLE has no IF NOT EXISTS).
@@ -51,11 +57,25 @@ SELECT format('CREATE ROLE %I', :'readonly_user')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'readonly_user') \gexec
 
 -- Least-privilege attributes. Neither role may bypass RLS or own objects.
+-- Managed owners cannot specify superuser-only attributes. New SQL roles
+-- default to no elevated privileges. Fail closed for any pre-existing elevated role.
+\if :{?managed}
+SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN (:'app_user', :'readonly_user')
+   AND (rolsuper OR rolbypassrls OR rolreplication OR rolcreatedb OR rolcreaterole
+        OR oid IN (SELECT member FROM pg_auth_members))) AS unsafe_role \gset
+\if :unsafe_role
+    \echo 'Refusing to reuse an elevated role'
+    \quit 3
+\endif
+ALTER ROLE :"app_user" WITH LOGIN NOINHERIT CONNECTION LIMIT 20 PASSWORD :'app_password';
+ALTER ROLE :"readonly_user" WITH LOGIN NOINHERIT CONNECTION LIMIT 20 PASSWORD :'readonly_password';
+\else
 ALTER ROLE :"app_user" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
     NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20 PASSWORD :'app_password';
 
 ALTER ROLE :"readonly_user" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
     NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20 PASSWORD :'readonly_password';
+\endif
 
 -- Role-level defaults for the role that runs LLM-generated SQL. The executor also sets
 -- these per transaction; these are the backstop if it ever forgets.
@@ -99,6 +119,8 @@ GRANT UPDATE (last_login_at, password_hash, password_changed_at, approval_status
     ON app.managers TO :"app_user";
 GRANT INSERT, DELETE ON app.manager_stores, app.access_requests TO :"app_user";
 GRANT SELECT, INSERT ON app.chat_turns TO :"app_user";
+GRANT SELECT, INSERT, DELETE ON app.llm_attempts TO :"app_user";
+GRANT UPDATE (tokens, status, retry_at) ON app.llm_attempts TO :"app_user";
 GRANT SELECT, INSERT, DELETE ON app.rate_limit_events TO :"app_user";
 GRANT SELECT, INSERT ON app.answer_feedback TO :"app_user";
 GRANT UPDATE (rating, comment, updated_at) ON app.answer_feedback TO :"app_user";

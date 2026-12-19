@@ -24,6 +24,7 @@ max_requests_jitter = 100
 # The container filesystem is read-only; /dev/shm is writable and fast.
 worker_tmp_dir = "/dev/shm"
 
+access_log_format = "%(m)s %(U)s %(s)s %(L)s"
 accesslog = "-"
 errorlog = "-"
 loglevel = os.getenv("LOG_LEVEL", "info").lower()

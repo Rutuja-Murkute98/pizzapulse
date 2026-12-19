@@ -57,6 +57,7 @@ def test_mode_and_safe_order(tmp_path, monkeypatch):
     [
         free.Reply(429),
         free.Reply(402),
+        free.Reply(400, degraded=True),
         free.Reply(403),
         free.Reply(500),
         free.Reply(503),
@@ -201,8 +202,8 @@ def test_pilot_defaults_and_tiny_exclusion(client):
         "qwen/qwen3.8-27b",
         "openai/gpt-oss-20b",
         "openai/gpt-oss-120b",
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "gemini-flash-latest",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "gemini-3.7-flash",
     ]
     settings = load_free_llm_settings(
         {"OPENROUTER_API_KEY": "key", "OPENROUTER_MODELS": "liquid/lfm-3-1.7b:free"}

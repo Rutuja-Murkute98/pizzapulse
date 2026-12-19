@@ -22,6 +22,7 @@ from pizzapulse.config import ConfigError, Settings, load_settings
 from pizzapulse.db import SafeExecutor, create_readonly_pool
 from pizzapulse.learning import create_selector
 from pizzapulse.logging_setup import configure_logging
+from pizzapulse.monitoring import configure_monitoring
 from pizzapulse.reports import PgScheduleStore, ScheduleRunner, ScheduleStore
 from pizzapulse.reports.runner import ALERT_MAX_ROWS
 from pizzapulse.semantic import load_catalog
@@ -127,6 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ.pop(admin_key, None)
     settings = load_settings()
     configure_logging(settings.log_level, settings.log_format)
+    configure_monitoring()
     poll = poll_seconds()
     runner, store, pools = build(settings)
     stop = threading.Event()

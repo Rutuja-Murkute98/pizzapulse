@@ -111,6 +111,7 @@ class WebSettings:
     secret_key: str
     secure_cookies: bool
     chat_requests_per_minute: int
+    public_host: str = ""
     trust_proxy_hops: int = 0  # reverse proxies in front of the app (X-Forwarded-* headers)
 
     def __repr__(self) -> str:  # keep the secret key out of logs and tracebacks
@@ -145,11 +146,12 @@ class EmbeddingSettings:
 PROVIDERS = ("groq", "openrouter", "gemini")
 # Checked against the live free catalog before use. Explicit preferences take priority.
 OPENROUTER_PREFERRED = (
+    "nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "prime-intellect/intellect-4:free",
 )
 SQL_MODELS = {
-    "gemini": ("gemini-flash-latest", "gemma-4-31b-it"),
+    "gemini": ("gemini-3.7-flash", "gemini-flash-latest", "gemma-4-31b-it", "gemini-3.6-flash"),
     "groq": ("qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"),
     "openrouter": OPENROUTER_PREFERRED,
 }
@@ -169,6 +171,7 @@ class FreeLLMSettings:
     max_retries: int = 2
     cooldown_s: int = 60
     daily_request_cap: int | None = None
+    persistent: bool = False
 
     @property
     def fallback_chain(self) -> tuple[FreeProvider, ...]:
@@ -251,6 +254,7 @@ def _free_settings(r: _Reader) -> FreeLLMSettings:
         timeout_s=r.integer("LLM_REQUEST_TIMEOUT_SECONDS", 30, 1, 600),
         max_retries=r.integer("LLM_MAX_RETRIES", 2, 0, 5),
         cooldown_s=r.integer("LLM_COOLDOWN_SECONDS", 60, 0, 86400),
+        persistent=r.boolean("LLM_POSTGRES_BUDGET", False),
         daily_request_cap=(
             r.integer("LLM_DAILY_REQUEST_CAP", 0, 1, 2147483647)
             if r.env.get("LLM_DAILY_REQUEST_CAP", "").strip()
@@ -310,11 +314,25 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if llm.mode == "free" and not free_llm.fallback_chain:
         r.errors.append("LLM_MODE=free requires at least one provider key")
     web = WebSettings(
+        public_host=r.env.get("PUBLIC_HOST", "").strip().lower(),
         secret_key=r.env.get("FLASK_SECRET_KEY", ""),
         secure_cookies=r.boolean("SESSION_COOKIE_SECURE", False),
         chat_requests_per_minute=r.integer("CHAT_REQUESTS_PER_MINUTE", 10, 1, 600),
         trust_proxy_hops=r.integer("TRUST_PROXY_HOPS", 0, 0, 5),
     )
+    if web.public_host:
+        import re
+
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*[a-z0-9]", web.public_host):
+            r.errors.append("PUBLIC_HOST must be a DNS name without scheme or path")
+        if len(set(web.secret_key)) < 16 or len(web.secret_key) < 32:
+            r.errors.append("Generate a random FLASK_SECRET_KEY for public deployment")
+        if not web.secure_cookies or web.trust_proxy_hops != 1:
+            r.errors.append(
+                "PUBLIC_HOST requires SESSION_COOKIE_SECURE=true and TRUST_PROXY_HOPS=1"
+            )
+        if llm.mode == "free" and not free_llm.persistent:
+            r.errors.append("Set LLM_POSTGRES_BUDGET=true for public free mode")
     settings = Settings(
         database=database,
         safety=safety,

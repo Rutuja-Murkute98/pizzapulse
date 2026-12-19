@@ -1,5 +1,7 @@
 # PizzaPulse improvement roadmap
 
+For Phase 3 use the [native free deployment guide](docs/free-deployment.md) and [verification record](docs/phase3-results.md). Hosted checks remain pending.
+
 Use the native Python environment, scripts/start-local.ps1 for app and scheduler, and docs/phase2-operations.md. Run database checks only on isolated test and scratch databases. Keep secrets, backups, private examples and raw evaluation traces outside Git. Keep a regression test for every fix. Run Ruff, Black, mypy, pytest with branch coverage, SQL security checks and JavaScript syntax checks at each delivery gate. Record results separately from planned checks.
 
 ## Phase 1 — Correctness, security and recovery

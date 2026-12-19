@@ -77,7 +77,7 @@ Edit the local `.env` with your database and role settings. Set `LLM_MODE=demo`,
 For live SQL using the free providers, set `LLM_MODE=free` and keep `EMBEDDINGS_PROVIDER=none`.
 Configure at least one of the three keys in the ignored local `.env`. Use synthetic data only.
 See [free-provider setup and evaluation](evals/README.md#free-provider-evaluation) for
-model selection, caps, and resuming a run.
+model selection, caps, and resuming a run. See the [native free deployment guide](docs/free-deployment.md) and [Phase 3 verification](docs/phase3-results.md).
 
 For a fresh database, load your local settings and run the following as the database owner. The role script updates the roles you name, so use dedicated local demo roles.
 

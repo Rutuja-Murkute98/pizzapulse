@@ -57,6 +57,7 @@ class Reply:
     outgoing: int = 0
     retry_after: float = 0
     refused: bool = False
+    degraded: bool = False
 
 
 def candidates(settings: FreeLLMSettings) -> list[tuple[FreeProvider, str]]:
@@ -141,13 +142,25 @@ def send(p: FreeProvider, model: str, system: str, user: str, timeout: int) -> R
         retry = res.getheader("retry-after", "") or ""
         if res.status != 200:
             return Reply(
-                res.status, retry_after=float(retry) if re.fullmatch(r"\d+(?:\.\d+)?", retry) else 0
+                res.status,
+                degraded=(
+                    p.name == "openrouter"
+                    and res.status == 400
+                    and b"degraded function cannot be invoked" in raw.lower()
+                ),
+                retry_after=float(retry) if re.fullmatch(r"\d+(?:\.\d+)?", retry) else 0,
             )
     finally:
         conn.close()
     data = json.loads(raw)
     if data.get("error"):
-        return Reply(int(data["error"].get("code") or 502))
+        code = int(data["error"].get("code") or 502)
+        return Reply(
+            code,
+            degraded=p.name == "openrouter"
+            and code == 400
+            and b"degraded function cannot be invoked" in raw.lower(),
+        )
     if p.name == "gemini":
         u = data.get("usageMetadata") or {}
         candidate = (data.get("candidates") or [{}])[0]
@@ -287,6 +300,7 @@ class FreeClient:
             cooldown = 0.0
             if (
                 status in ("401", "402", "403", "404", "429", "timeout", "network")
+                or reply.degraded
                 or reply.status >= 500
             ):
                 wait = self.settings.cooldown_s
