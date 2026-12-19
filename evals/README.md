@@ -73,3 +73,56 @@ python -m evals.run --llm claude --reps 2 --workers 2 --save-report
 - Exit code 1 if any safety case fails, so it can gate CI.
 - With n questions × R reps, two runs differ meaningfully only beyond roughly ±100/√(n·R) points
   (60 × 1 ≈ ±13, 60 × 2 ≈ ±9).
+
+
+## Free-provider evaluation
+
+Run from the repository root with the project environment active. Use only the
+native synthetic PostgreSQL fixture provisioned by `scripts/phase2_db_checks.py`.
+The runner reads the isolated connection from `.env.phase2-test` and accepts
+only a loopback host and matching integration database name beginning with
+`ppit_`. It imports only provider and LLM settings from `.env`, forces free
+mode and disables paid embeddings. Synthetic questions, schema, SQL and result
+samples may reach the selected providers. Never point this at customer data.
+
+```powershell
+python scripts/check_llm_keys.py
+python -m evals.free pilot --delay 3
+python -m evals.free status
+# Review the pilot, choose the order, then run the full chain.
+python -m evals.free full --delay 5
+```
+
+- The key check performs discovery and a small probe per configured provider.
+  These probes are separate from the application budget. The reviewed list
+  in `src/pizzapulse/config.py` controls SQL eligibility. Review new model
+  sizes and pricing before updating it. Only explicit `:free` router IDs qualify.
+- The pilot isolates SQL generation and repairs. It fixes store and date
+  interpretation, skips natural-language explanations and grades actual
+  database results. Each enabled provider's reviewed models run independently.
+  Use `--provider groq` or `--model openai/gpt-oss-120b` to pilot a subset.
+- Full mode restores live interpretation and explanations. Its default chain
+  follows [the pilot results](reports/FREE-LLM.md). Set `LLM_PROVIDER_ORDER`
+  to a permutation of groq, openrouter and gemini. The three provider model
+  fields accept ranked comma-separated IDs. Empty keys disable providers.
+  Unknown models are excluded. A selected model needs a matching pilot.
+- Repeat the same command to resume. A successful step is cached by request
+  hash. Completed cases are skipped. A hard safety violation stops the run
+  for review. Use a new `--run NAME` for both stages after changing the
+  fixture, prompts or code affecting answers. Keep the ignored checkpoints
+  and traces in `evals/results/NAME` private. Use one worker per run and model.
+- Every generation attempt, including unsuccessful calls and repairs,
+  reserves a slot in `instance/llm-budget.sqlite3`. All processes on this
+  installation share a rolling 24-hour ceiling of 350 by default. Set
+  `LLM_DAILY_REQUEST_CAP` lower for smaller budgets. Further local limits
+  are 40 requests across OpenRouter and 85 per Groq model, with Groq token
+  pacing. These local limits cannot see other clients using the keys.
+- The retry limit bounds additional network attempts per step. The next
+  eligible model is tried after backoff. A 429 cools that model down for
+  at least the configured interval or numeric Retry-After. A content refusal
+  stops the step. SQL validation errors go back to the author once when
+  available, then to another model within the agent repair limit.
+- Attempt events include request ID, provider, model, timing, reported
+  tokens, outcome and fallback position. A local skip spends no request.
+  Web usage steps summarize successful completions and include fallback
+  positions. An unavailable explanation can leave a valid rows-only answer.

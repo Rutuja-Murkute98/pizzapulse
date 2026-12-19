@@ -30,14 +30,22 @@ def build_agent_deps(
     result_cache: bool = True,
     store_aliases: Callable[[], Sequence[StoreAliases]] | None = None,
 ) -> AgentDeps:
-    """Production dependencies: Claude (or the demo stand-in), the read-only pool, the catalog.
+    """Production dependencies: configured LLM client, the read-only pool, the catalog.
 
     ``examples`` picks few-shot examples (the web app passes the learned-example selector).
     The eval runner uses this too (with ``result_cache=False`` so repeated runs measure the
     database, not the cache), so it measures what ships.
     """
     catalog = catalog or load_catalog()
-    llm: LLMClient = DemoLLM(catalog) if settings.llm.mode == "demo" else ClaudeClient(settings.llm)
+    llm: LLMClient
+    if settings.llm.mode == "free":
+        from pizzapulse.agent.free import FreeClient
+
+        llm = FreeClient(settings.free_llm, catalog)
+    elif settings.llm.mode == "demo":
+        llm = DemoLLM(catalog)
+    else:
+        llm = ClaudeClient(settings.llm)
     executor: Executor = SafeExecutor(
         pool,
         max_rows=settings.safety.max_rows,

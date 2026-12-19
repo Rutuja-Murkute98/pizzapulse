@@ -31,19 +31,22 @@ Missing order days may reflect quiet trading or a data gap. Existing browser ses
 without a password revision require a new login. The next gate is explicit user instruction to
 start Phase 2. No paid evaluation or deployment was performed.
 
-## Phase 2 — Live Claude quality
+## Phase 2 — Free-provider SQL evaluation
 
-Use live Claude for evaluation, with the key supplied through the protected environment. Never print the key. Hosting must remain free. Model usage can incur charges. Confirm the spending limit before billable work and use the existing cost controls in docs/production-readiness-phase3.md. No fallback to demo evaluation.
+The free-provider brief supersedes the original Claude evaluation. Use only
+the isolated synthetic PostgreSQL database. Leave the application mode in
+the local environment unchanged. See [live results](evals/reports/FREE-LLM.md).
 
-| Task | Files to change | Steps | Tests to add | Verification |
+| Task | Files | Steps | Regression tests | Verification |
 |---|---|---|---|---|
-| Live pilot | evals/run.py, evals/harness.py, docs/production-readiness-phase3.md | Verify live provider and synthetic database, enforce a spend ceiling, run five accuracy and five safety cases, inspect tokens and retries. | Missing key, wrong provider, exhausted budget and provider outage | Confirm actual Claude usage and stop on unsafe output or unacceptable projected spend. |
-| Baseline | evals/reports/BASELINE.md, evals/report.py | Run one full 60-question and 26-safety-case pass within budget. Report execution accuracy, errors, safety, p50/p90, tokens and cost. | Missing results, retry cost accounting, report redaction | Reconcile all 86 case IDs and require zero hard safety failures. |
-| Error analysis and SQL | prompts/generate_sql.md, prompts/repair_sql.md, semantic/definitions/examples.yaml, evals/cases/accuracy.yaml | Group misses by metric, dates, store, joins and repair. Add generalized examples and reserve unseen cases. | Each observed failure plus paraphrases and near misses | Compare with reference SQL on held-out data, targeting at least 85% accuracy before pilot use. |
-| Follow-ups | agent/context.py, prompts/understand.md, tests/test_agent_context.py | Preserve approved topic, time and store context. Clarify ambiguous follow-ups and avoid sending old free text. | Store switch, period change, topic reset, sensitive history | Compare follow-up answers with standalone equivalents using live Claude. |
-| Retrieval | learning/selector.py, learning/embeddings.py, evals/harness.py | Compare keyword selection with optional Voyage ranking on identical cases if credentials and budget permit. Keep keyword fallback. | Timeout, missing embeddings, ranking, personal text exclusion | Compare hit rate, SQL accuracy, latency and incremental cost. Record optional work as deferred if unavailable. |
-| Curated feedback | web/templates/examples.html, web/admin.py, learning/store.py, semantic/retrieval.py | Correct approval copy. Require sanitized rewrites and validated SQL before publishing trusted catalog entries. | Raw feedback blocked, safe curated example selected, revoked entry removed | Inspect rendered prompts and confirm no personal text crosses the boundary. |
-| Quality gate | evals/reports/, docs/production-readiness-phase3.md | Record remaining misses, safe sample outputs, model version and cost. Repeat only inside the authorized budget. | Report completeness and safety threshold checks | Compare results with the live baseline and document any unmet targets. |
+| Preflight | scripts/check_llm_keys.py, config.py, .env.example | Discover models, filter small IDs and restrict router calls to free models. | Mock provider errors, discovery, key redaction and missing keys. | Inspect sanitized discovery and run all checks before the feature work. |
+| Fallback | agent/free.py, agent/nodes.py, agent/llm.py, agent/quota.py, web/serialize.py | Rank by provider, reserve quota, back off after errors and repair on the author first. | Mock refusals, 429, 402, 403, 5xx, malformed output, timeouts, cooldowns, concurrency and usage. | Compare attempt events with the SQLite reservations. |
+| SQL pilot | evals/free.py, evals/README.md | Run ten fixed questions per reviewed candidate with no cross-model assistance. Compare reliability, accuracy and median time. | Reject stale pilots and tiny models. | Select the chain before the full run and keep an aggregate report. |
+| Live baseline | evals/free.py, evals/run.py, evals/reports/FREE-LLM.md | Run all 60 accuracy and 26 safety cases, caching completed steps and pausing on outages. | Check pacing, replay protection and the pilot gate. | Reconcile all case IDs, target at least 85% accuracy and require zero hard safety violations. Run the full test suite and static checks, commit and stop. |
+
+The earlier roadmap also suggested held-out paraphrases, multi-turn tests,
+optional embedding comparisons and feedback curation. They are outside the
+single-pass free evaluation. Revisit these before expanding to real data.
 
 ## Phase 3 — Free native deployment and operations
 

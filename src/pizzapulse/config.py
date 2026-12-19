@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
-
-from psycopg.conninfo import make_conninfo
+from dataclasses import dataclass, field
 
 
 class ConfigError(ValueError):
@@ -35,6 +33,8 @@ class DatabaseSettings:
 
     def readonly_conninfo(self) -> str:
         """libpq connection string for the read-only role that runs generated SQL."""
+        from psycopg.conninfo import make_conninfo
+
         return make_conninfo(
             host=self.host,
             port=self.port,
@@ -46,6 +46,8 @@ class DatabaseSettings:
 
     def app_conninfo(self) -> str:
         """libpq connection string for the app role (logins and chat history only)."""
+        from psycopg.conninfo import make_conninfo
+
         return make_conninfo(
             host=self.host,
             port=self.port,
@@ -140,6 +142,39 @@ class EmbeddingSettings:
         )
 
 
+PROVIDERS = ("groq", "openrouter", "gemini")
+# Checked against the live free catalog before use. Explicit preferences take priority.
+OPENROUTER_PREFERRED = (
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "prime-intellect/intellect-4:free",
+)
+SQL_MODELS = {
+    "gemini": ("gemini-flash-latest", "gemma-4-31b-it"),
+    "groq": ("qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"),
+    "openrouter": OPENROUTER_PREFERRED,
+}
+
+
+@dataclass(frozen=True)
+class FreeProvider:
+    name: str
+    models: tuple[str, ...]
+    api_key: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class FreeLLMSettings:
+    providers: tuple[FreeProvider, ...] = ()
+    timeout_s: int = 30
+    max_retries: int = 2
+    cooldown_s: int = 60
+    daily_request_cap: int | None = None
+
+    @property
+    def fallback_chain(self) -> tuple[FreeProvider, ...]:
+        return tuple(provider for provider in self.providers if provider.api_key)
+
+
 @dataclass(frozen=True)
 class Settings:
     """All application settings."""
@@ -152,6 +187,7 @@ class Settings:
     log_level: str
     log_format: str = "text"  # "text" for humans, "json" for log collectors
     embeddings: EmbeddingSettings = EmbeddingSettings()
+    free_llm: FreeLLMSettings = FreeLLMSettings()
 
 
 class _Reader:
@@ -193,6 +229,45 @@ class _Reader:
         return default
 
 
+def _free_settings(r: _Reader) -> FreeLLMSettings:
+    def csv(key: str) -> tuple[str, ...]:
+        return tuple(s.strip() for s in r.env.get(key, "").split(",") if s.strip())
+
+    order = tuple(s.lower() for s in csv("LLM_PROVIDER_ORDER")) or PROVIDERS
+    if len(order) != len(PROVIDERS) or set(order) != set(PROVIDERS):
+        r.errors.append("LLM_PROVIDER_ORDER must list gemini, groq and openrouter once each")
+        order = PROVIDERS
+    models = {
+        "gemini": csv("GEMINI_MODEL") or SQL_MODELS["gemini"][:1],
+        "groq": csv("GROQ_MODEL") or SQL_MODELS["groq"],
+        "openrouter": csv("OPENROUTER_MODELS"),
+    }
+    providers = tuple(
+        FreeProvider(name, models[name], r.env.get(f"{name.upper()}_API_KEY", "").strip())
+        for name in order
+    )
+    return FreeLLMSettings(
+        providers=providers,
+        timeout_s=r.integer("LLM_REQUEST_TIMEOUT_SECONDS", 30, 1, 600),
+        max_retries=r.integer("LLM_MAX_RETRIES", 2, 0, 5),
+        cooldown_s=r.integer("LLM_COOLDOWN_SECONDS", 60, 0, 86400),
+        daily_request_cap=(
+            r.integer("LLM_DAILY_REQUEST_CAP", 0, 1, 2147483647)
+            if r.env.get("LLM_DAILY_REQUEST_CAP", "").strip()
+            else None
+        ),
+    )
+
+
+def load_free_llm_settings(env: Mapping[str, str] | None = None) -> FreeLLMSettings:
+    """Read provider settings without requiring a database or a Claude key."""
+    reader = _Reader(os.environ if env is None else env)
+    settings = _free_settings(reader)
+    if reader.errors:
+        raise ConfigError("; ".join(reader.errors))
+    return settings
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Build Settings from ``env`` (default: ``os.environ``). Raises ConfigError if invalid."""
     r = _Reader(os.environ if env is None else env)
@@ -220,17 +295,20 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         r.errors.append("DB_READONLY_USER and DB_APP_USER must be different roles")
     if database.pool_min_size > database.pool_max_size:
         r.errors.append("DB_POOL_MIN_SIZE must not exceed DB_POOL_MAX_SIZE")
+    free_llm = _free_settings(r)
     llm = LLMSettings(
         model=r.text("CLAUDE_MODEL", "claude-sonnet-5-5"),
         timeout_s=float(r.integer("LLM_TIMEOUT_S", 60, 5, 600)),
-        max_retries=r.integer("LLM_MAX_RETRIES", 2, 0, 5),
+        max_retries=free_llm.max_retries,
         refusal_fallbacks=r.boolean("LLM_REFUSAL_FALLBACKS", True),
         explain_row_limit=r.integer("EXPLAIN_ROW_LIMIT", 50, 1, 500),
         mode=r.env.get("LLM_MODE", "claude").strip().lower() or "claude",
         fast_model=r.env.get("CLAUDE_MODEL_FAST", "").strip(),
     )
-    if llm.mode not in ("claude", "demo"):
-        r.errors.append(f"LLM_MODE must be 'claude' or 'demo', got {llm.mode!r}")
+    if llm.mode not in ("claude", "demo", "free"):
+        r.errors.append(f"LLM_MODE must be 'claude', 'free' or 'demo', got {llm.mode!r}")
+    if llm.mode == "free" and not free_llm.fallback_chain:
+        r.errors.append("LLM_MODE=free requires at least one provider key")
     web = WebSettings(
         secret_key=r.env.get("FLASK_SECRET_KEY", ""),
         secure_cookies=r.boolean("SESSION_COOKIE_SECURE", False),
@@ -241,6 +319,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         database=database,
         safety=safety,
         llm=llm,
+        free_llm=free_llm,
         web=web,
         timezone=r.text("APP_TIMEZONE", "Asia/Kolkata"),
         log_level=r.text("LOG_LEVEL", "INFO").upper(),
