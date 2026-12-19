@@ -142,9 +142,17 @@ class EmbeddingSettings:
         )
 
 
-PROVIDERS = ("gemini", "groq", "openrouter")
+PROVIDERS = ("groq", "openrouter", "gemini")
 # Checked against the live free catalog before use. Explicit preferences take priority.
-OPENROUTER_PREFERRED = ("liquid/lfm-3-1.7b:free", "prime-intellect/intellect-4:free")
+OPENROUTER_PREFERRED = (
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "prime-intellect/intellect-4:free",
+)
+SQL_MODELS = {
+    "gemini": ("gemini-flash-latest", "gemma-4-31b-it"),
+    "groq": ("qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"),
+    "openrouter": OPENROUTER_PREFERRED,
+}
 
 
 @dataclass(frozen=True)
@@ -230,8 +238,8 @@ def _free_settings(r: _Reader) -> FreeLLMSettings:
         r.errors.append("LLM_PROVIDER_ORDER must list gemini, groq and openrouter once each")
         order = PROVIDERS
     models = {
-        "gemini": (r.env.get("GEMINI_MODEL", "").strip() or "gemini-flash-latest",),
-        "groq": (r.env.get("GROQ_MODEL", "").strip() or "openai/gpt-oss-20b",),
+        "gemini": csv("GEMINI_MODEL") or SQL_MODELS["gemini"][:1],
+        "groq": csv("GROQ_MODEL") or SQL_MODELS["groq"],
         "openrouter": csv("OPENROUTER_MODELS"),
     }
     providers = tuple(
@@ -297,8 +305,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         mode=r.env.get("LLM_MODE", "claude").strip().lower() or "claude",
         fast_model=r.env.get("CLAUDE_MODEL_FAST", "").strip(),
     )
-    if llm.mode not in ("claude", "demo"):
-        r.errors.append(f"LLM_MODE must be 'claude' or 'demo', got {llm.mode!r}")
+    if llm.mode not in ("claude", "demo", "free"):
+        r.errors.append(f"LLM_MODE must be 'claude', 'free' or 'demo', got {llm.mode!r}")
+    if llm.mode == "free" and not free_llm.fallback_chain:
+        r.errors.append("LLM_MODE=free requires at least one provider key")
     web = WebSettings(
         secret_key=r.env.get("FLASK_SECRET_KEY", ""),
         secure_cookies=r.boolean("SESSION_COOKIE_SECURE", False),

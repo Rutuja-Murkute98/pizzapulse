@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from pizzapulse.config import (  # noqa: E402
-    OPENROUTER_PREFERRED,
+    SQL_MODELS,
     ConfigError,
     FreeProvider,
     load_free_llm_settings,
@@ -194,12 +194,10 @@ class Probe:
             if not preferences:
                 raise CheckError("no :free model configured")
             usable = [m for m in usable if m in preferences]
-        defaults = {
-            "gemini": ("gemini-flash-lite-latest", "gemini-2.5-flash"),
-            "groq": ("openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"),
-            "openrouter": OPENROUTER_PREFERRED,
-        }
-        for model in (*preferences, *defaults[name], *usable):
+        for model in (*preferences, *SQL_MODELS[name], *usable):
+            size = re.search(r"(?:^|[-_/])(\d+(?:\.\d+)?)b\b", model, re.I)
+            if size and float(size[1]) < 20:
+                continue
             if model in usable and not re.search(
                 r"whisper|orpheus|guard|tts|image|transcribe|lyria|toolcall", model, re.I
             ):

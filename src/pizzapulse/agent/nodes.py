@@ -159,6 +159,7 @@ class AgentNodes:
         effort: str,
         max_tokens: int,
         *,
+        state: AgentState,
         with_schema: bool = True,
     ) -> tuple[dict[str, Any], Any]:
         response = self.deps.llm.complete(
@@ -170,6 +171,12 @@ class AgentNodes:
                 static_context=self.static_context if with_schema else "",
                 effort=effort,
                 max_tokens=max_tokens,
+                request_id=state["request_id"],
+                previous_sql=tuple(
+                    u.model
+                    for u in state.get("usage", [])
+                    if u.step in ("generate_sql", "repair_sql")
+                ),
             )
         )
         return response.data, response.usage
@@ -250,7 +257,7 @@ class AgentNodes:
             state["question"], state.get("history", []), self._today(state), state["visible_stores"]
         )
         try:
-            data, usage = self._llm("understand", user, UNDERSTAND_SCHEMA, "low", 4000)
+            data, usage = self._llm("understand", user, UNDERSTAND_SCHEMA, "low", 4000, state=state)
             u: Understanding = _parse(Understanding, data)
         except LLMError as exc:
             return self._llm_failure(exc, "understand")
@@ -312,7 +319,7 @@ class AgentNodes:
             question,
         )
         try:
-            data, usage = self._llm("generate_sql", user, SQL_SCHEMA, "medium", 16000)
+            data, usage = self._llm("generate_sql", user, SQL_SCHEMA, "medium", 16000, state=state)
             draft: SqlDraft = _parse(SqlDraft, data)
         except LLMError as exc:
             return self._llm_failure(exc, "generate_sql")
@@ -359,7 +366,7 @@ class AgentNodes:
             self._context_block(state), question, state["last_sql"], state["last_error"]
         )
         try:
-            data, usage = self._llm("repair_sql", user, SQL_SCHEMA, "medium", 16000)
+            data, usage = self._llm("repair_sql", user, SQL_SCHEMA, "medium", 16000, state=state)
             draft: SqlDraft = _parse(SqlDraft, data)
         except LLMError as exc:
             return {**self._llm_failure(exc, "repair_sql"), "attempts": state["attempts"] + 1}
@@ -400,7 +407,9 @@ class AgentNodes:
         )
         update: dict[str, Any] = {"status": "answered", "assumptions": assumptions, "route": "end"}
         try:
-            data, usage = self._llm("explain", user, EXPLAIN_SCHEMA, "low", 4000, with_schema=False)
+            data, usage = self._llm(
+                "explain", user, EXPLAIN_SCHEMA, "low", 4000, state=state, with_schema=False
+            )
             explanation: Explanation = _parse(Explanation, data)
         except LLMError as exc:
             logger.warning("explain failed, returning rows without a summary: %s", exc)

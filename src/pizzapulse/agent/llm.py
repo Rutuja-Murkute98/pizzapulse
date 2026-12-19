@@ -1,7 +1,8 @@
 """The one place that talks to the Claude API (ADR-0003).
 
-Agent nodes build an ``LLMRequest`` and call ``LLMClient.complete``. ``ClaudeClient`` is the real
-implementation; tests use a fake with the same interface.
+The free adapters in free.py share the same request and usage types.
+Agent nodes build an ``LLMRequest`` and call ``LLMClient.complete``. ``ClaudeClient`` handles
+Claude requests. Tests use a fake with the same interface.
 
 Each request is laid out for prompt caching: the large, stable semantic context and the step's
 instructions go in the system prompt with cache breakpoints; everything that changes per
@@ -68,6 +69,8 @@ class LLMRequest:
     static_context: str = ""  # semantic layer text (stable, shared by steps)
     effort: str = "medium"
     max_tokens: int = 8000
+    request_id: str = ""
+    previous_sql: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,9 @@ class LLMUsage:
     cache_write_tokens: int
     latency_ms: float
     fallback_used: bool = False
+    provider: str = ""
+    fallbacks: int = 0
+    attempts: int = 1
 
 
 @dataclass(frozen=True)

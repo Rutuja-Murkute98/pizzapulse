@@ -49,7 +49,26 @@ def chat_response(
         "compare_question": compare_question(response),
         "demo_mode": demo_mode,
         "usage": {
-            "llm_calls": len(response.usage),
+            "llm_calls": sum(u.attempts for u in response.usage),
+            **(
+                {
+                    "steps": [
+                        {
+                            "step": u.step,
+                            "provider": u.provider,
+                            "model": u.model,
+                            "latency_ms": u.latency_ms,
+                            "input_tokens": u.input_tokens,
+                            "output_tokens": u.output_tokens,
+                            "fallbacks": u.fallbacks,
+                            "attempts": u.attempts,
+                        }
+                        for u in response.usage
+                    ]
+                }
+                if any(u.provider for u in response.usage)
+                else {}
+            ),
             "input_tokens": sum(u.input_tokens for u in response.usage),
             "output_tokens": sum(u.output_tokens for u in response.usage),
             "cache_read_tokens": sum(u.cache_read_tokens for u in response.usage),

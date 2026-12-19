@@ -58,7 +58,8 @@ def test_empty_keys_skip_without_connections(run):
 def test_one_request_per_provider_and_free_discovery(run):
     chat = {"choices": [{"message": {"content": "OK"}}]}
     code, out, requests = run(
-        "GEMINI_API_KEY=test-secret\nGROQ_API_KEY=test-secret\nOPENROUTER_API_KEY=test-secret",
+        "LLM_PROVIDER_ORDER=gemini,groq,openrouter\nGEMINI_API_KEY=test-secret\n"
+        "GROQ_API_KEY=test-secret\nOPENROUTER_API_KEY=test-secret",
         (
             200,
             {
@@ -80,6 +81,7 @@ def test_one_request_per_provider_and_free_discovery(run):
                 "data": [
                     {"id": "paid"},
                     {"id": "image:free", "architecture": {"output_modalities": ["image"]}},
+                    {"id": "liquid/lfm-3-1.7b:free"},
                     {"id": "usable:free"},
                 ]
             },
@@ -249,7 +251,7 @@ def test_bad_key_echo_in_plain_text(run):
 def test_upstream_limit_details_without_verbose(run):
     code, out, _ = run(
         "OPENROUTER_API_KEY=test-secret",
-        (200, {"data": [{"id": "other:free"}, {"id": "liquid/lfm-3-1.7b:free"}]}),
+        (200, {"data": [{"id": "other:free"}, {"id": "nvidia/nemotron-3-ultra-550b-a55b:free"}]}),
         (
             429,
             {
@@ -265,7 +267,7 @@ def test_upstream_limit_details_without_verbose(run):
         verbose=False,
     )
     assert code == 1 and "upstream_provider_shared_pool" in out and "temporarily limited" in out
-    assert "model=liquid/lfm-3-1.7b:free" in out and "privacy" not in out
+    assert "model=nvidia/nemotron-3-ultra-550b-a55b:free" in out and "privacy" not in out
 
 
 def test_gemini_pagination_filters_methods(run):
