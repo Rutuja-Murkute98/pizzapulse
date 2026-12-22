@@ -3,7 +3,10 @@
 import os
 import runpy
 import secrets
+import subprocess
 import sys
+import time
+from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -92,6 +95,11 @@ def test_preloaded_wsgi_builds_pools_only_in_serving_process(monkeypatch):
     entry = runpy.run_module("pizzapulse.wsgi")["app"]
     factory.assert_not_called()
     client = Client(entry)
+    response = client.get("/live", base_url="https://store.example.org")
+    assert response.status_code == 200 and response.json == {"status": "ok"}
+    assert response.headers["X-Request-ID"] and "Strict-Transport-Security" in response.headers
+    assert client.get("/live", base_url="https://other.example.org").status_code == 400
+    factory.assert_not_called()
     for pid, calls in [(101, 1), (101, 1), (102, 2)]:
         monkeypatch.setattr(os, "getpid", lambda pid=pid: pid)
         response = client.get("/health", base_url="https://store.example.org")
@@ -169,3 +177,70 @@ def test_native_ci():
     assert set(jobs) == {"lint", "test"}
     assert "services" not in jobs["test"]
     assert "postgresql-16-pgvector" in str(jobs)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Gunicorn requires POSIX and /dev/shm")
+@pytest.mark.parametrize("preload", [False, True])
+def test_gunicorn_binds_and_serves_live_without_database(preload):
+    """Run the Render command with a deliberately unavailable database and no real keys."""
+    env = {
+        **PUBLIC,
+        "PATH": os.environ["PATH"],
+        "PYTHONPATH": "src:.",
+        "PORT": "10000",
+        "RENDER": "true",
+        "WEB_CONCURRENCY": "1",
+        "GUNICORN_THREADS": "3",
+        "GUNICORN_TIMEOUT": "240",
+        "GUNICORN_CMD_ARGS": (
+            "--access-logfile -" if not preload else "--preload --access-logfile -"
+        ),
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": "1",
+        "DB_POOL_MIN_SIZE": "0",
+        "DB_POOL_TIMEOUT_S": "30",
+        "LLM_MODE": "free",
+        "LLM_POSTGRES_BUDGET": "true",
+        "GROQ_API_KEY": "offline-test-only",
+    }
+    start = time.monotonic()
+    with subprocess.Popen(
+        ["gunicorn", "-c", "gunicorn.conf.py", "pizzapulse.wsgi:app"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+    ) as server:
+        try:
+            deadline = start + 5
+            while time.monotonic() < deadline:
+                assert server.poll() is None
+                conn = HTTPConnection("127.0.0.1", 10000, timeout=5)
+                try:
+                    conn.connect()
+                except ConnectionRefusedError:
+                    conn.close()
+                    time.sleep(0.05)
+                    continue
+                break
+            else:
+                pytest.fail("Gunicorn did not bind within five seconds")
+            bound = time.monotonic() - start
+            try:
+                conn.request("GET", "/live", headers={"Host": PUBLIC["PUBLIC_HOST"]})
+                response = conn.getresponse()
+                assert response.status == 200 and b'"status":"ok"' in response.read()
+                elapsed = time.monotonic() - start
+                assert elapsed < 5
+                if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with Path(summary).open("a", encoding="utf8") as report:
+                        report.write(
+                            f"Gunicorn preload={preload}, bind {bound:.3f}s, "
+                            f"/live HTTP 200 {elapsed:.3f}s\n"
+                        )
+            finally:
+                conn.close()
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                server.kill()
