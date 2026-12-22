@@ -14,7 +14,7 @@ from datetime import timedelta
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request
 from psycopg_pool import ConnectionPool
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, SecurityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from pizzapulse.config import ConfigError, Settings, load_settings
@@ -163,6 +163,8 @@ def create_app(
 
         @app.before_request
         def require_tls():  # type: ignore[no-untyped-def]
+            if isinstance(request.routing_exception, SecurityError):
+                return None  # Let Flask reject an untrusted host before redirecting.
             if request.path == "/live" or request.is_secure:
                 return None
             if request.method not in ("GET", "HEAD"):
@@ -229,6 +231,9 @@ def _register_hooks(app: Flask) -> None:
 
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException):  # type: ignore[no-untyped-def]
+        # Host validation can fail before Flask has a URL adapter for templates.
+        if isinstance(exc, SecurityError):
+            return jsonify(error="bad_request", request_id=g.get("request_id")), 400
         if _wants_json():
             return (
                 jsonify(

@@ -8,6 +8,11 @@ problems are logged in the production format too.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
+from threading import Lock
+from typing import Any
+
+from flask import Flask
 
 from pizzapulse.config import load_settings
 from pizzapulse.logging_setup import configure_logging
@@ -27,5 +32,19 @@ if os.getenv("RENDER") == "true" and not os.getenv("PUBLIC_HOST", "").strip():
     raise RuntimeError("Set PUBLIC_HOST for the HTTPS service")
 settings = load_settings()
 configure_logging(settings.log_level, settings.log_format)
-configure_monitoring()
-app = create_app(settings)
+
+# Gunicorn may import this module before forking. The pool maintenance threads
+# must start in the process serving requests, even with --preload.
+_lock = Lock()
+_worker: tuple[int, Flask] | None = None
+
+
+def app(environ: dict[str, Any], start_response: Any) -> Iterable[bytes]:
+    global _worker
+    pid = os.getpid()
+    with _lock:
+        if _worker is None or _worker[0] != pid:
+            configure_monitoring()
+            _worker = pid, create_app(settings)
+        application = _worker[1]
+    return application(environ, start_response)
