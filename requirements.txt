@@ -5,6 +5,7 @@ Werkzeug==3.1.9
 gunicorn==27.0.1
 langgraph==1.2.22
 pydantic==2.14.3
+certifi==2026.11.20
 psycopg[binary]==3.3.9
 psycopg-pool==3.3.3
 sqlglot==30.31.0
