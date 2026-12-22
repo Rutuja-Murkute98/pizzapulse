@@ -1,6 +1,7 @@
 """Native deployment controls, live-drill boundaries and quota persistence."""
 
 import os
+import runpy
 import secrets
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 import yaml
 from test_production import ENV
 from test_web import FakeBackend, FakeRepository
+from werkzeug.test import Client
 
 from evals.fallback import BlockGroq
 from pizzapulse import monitoring
@@ -62,6 +64,39 @@ def test_public_service(monkeypatch):
     assert client.get("/health", base_url="https://other.example.org").status_code == 400
     resp = client.get("/health", base_url=base, headers={"X-Forwarded-Proto": "https"})
     assert resp.status_code == 200 and "Strict-Transport-Security" in resp.headers
+
+
+@pytest.mark.parametrize("path", ["/live", "/login", "/health", "/api/saved"])
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_untrusted_host_never_needs_a_template(path, scheme):
+    app = create_app(load_settings(PUBLIC), repository=FakeRepository(), backend=FakeBackend())
+    response = app.test_client().get(path, base_url=f"{scheme}://invalid.example")
+    assert response.status_code == 400
+    assert response.json["error"] == "bad_request"
+    assert b"invalid.example" not in response.data
+    assert response.headers["X-Request-ID"]
+
+
+def test_preloaded_wsgi_builds_pools_only_in_serving_process(monkeypatch):
+    settings = load_settings(PUBLIC)
+    factory = Mock(
+        side_effect=lambda s: create_app(s, repository=FakeRepository(), backend=FakeBackend())
+    )
+    monkeypatch.setattr("pizzapulse.config.load_settings", lambda: settings)
+    monkeypatch.setattr("pizzapulse.web.create_app", factory)
+    monkeypatch.setattr("pizzapulse.logging_setup.configure_logging", Mock())
+    monkeypatch.setattr(monitoring, "configure_monitoring", Mock())
+    monkeypatch.setenv("PUBLIC_HOST", PUBLIC["PUBLIC_HOST"])
+    for key in ("POSTGRES_USER", "POSTGRES_PASSWORD", "PGUSER", "PGPASSWORD", "PGDATABASE"):
+        monkeypatch.delenv(key, raising=False)
+    entry = runpy.run_module("pizzapulse.wsgi")["app"]
+    factory.assert_not_called()
+    client = Client(entry)
+    for pid, calls in [(101, 1), (101, 1), (102, 2)]:
+        monkeypatch.setattr(os, "getpid", lambda pid=pid: pid)
+        response = client.get("/health", base_url="https://store.example.org")
+        assert response.status_code == 200
+        assert factory.call_count == calls
 
 
 def test_optional_monitoring(monkeypatch):
