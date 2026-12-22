@@ -93,6 +93,8 @@ def test_manager_journey(site, account, mobile, tmp_path):
             page.fill("#username", account[0])
             page.fill("#password", account[1])
             page.click("#auth-form button[type=submit]")
+            expect(page.locator("#question")).to_be_visible()
+            page.wait_for_load_state("load")
             question = "Show me daily revenue for October 2026."
             page.fill("#question", question)
             page.click("#ask-button")
@@ -115,7 +117,11 @@ def test_manager_journey(site, account, mobile, tmp_path):
             page.fill("[name=title]", "Morning test")
             page.fill("[name=threshold]", "12")
             page.click("#schedule-form button[type=submit]")
+            # The redirect returns to the same URL. Only the new page lists the saved alert.
+            schedules = page.locator(".schedules-table")
+            expect(schedules).to_contain_text("Morning test")
+            page.wait_for_load_state("load")
             page.reload()
-            expect(page.locator(".schedules-table")).to_contain_text("Morning test")
+            expect(schedules).to_contain_text("Morning test")
         finally:
             browser.close()
