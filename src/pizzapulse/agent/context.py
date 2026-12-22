@@ -99,7 +99,7 @@ def generation_context(
     stores: Sequence[VisibleStore],
     store_filter: Sequence[VisibleStore],
     date_ranges: Sequence[DateRange],
-    default_range: DateRange,
+    default_range: DateRange | None,
     summary_through: date | None = None,
 ) -> str:
     """The <context> block shared by the generate and repair steps."""
@@ -113,6 +113,8 @@ def generation_context(
     if date_ranges:
         lines.append("Resolved dates (use exactly these):")
         lines += [_range_line(f'"{escape(r.phrase)}"', r) for r in date_ranges]
+    elif default_range is None:
+        lines.append("Use the entire named campaign lifetime. No rolling date filter.")
     else:
         lines.append("No dates were given. If the question needs a period, use the default:")
         lines.append(_range_line("default period (last 30 complete days)", default_range))

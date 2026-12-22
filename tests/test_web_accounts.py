@@ -6,6 +6,7 @@ import os
 import re
 import uuid
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -47,8 +48,12 @@ class AccountsRepo(FakeRepository):
     def get_password_hash(self, manager_id: int) -> str | None:
         return self.hashes.get(manager_id)
 
-    def update_password(self, manager_id: int, password_hash: str) -> None:
+    def update_password(self, manager_id: int, password_hash: str) -> str:
         self.hashes[manager_id] = password_hash
+        manager, stores = self.managers[manager_id]
+        revision = uuid.uuid4().hex
+        self.managers[manager_id] = (replace(manager, password_revision=revision), stores)
+        return revision
 
     def store_directory(self) -> list[StoreEntry]:
         return [
@@ -384,5 +389,25 @@ def test_pg_repository_signup_approval_and_password(pg_repo) -> None:  # type: i
     assert not pg_repo.decide(new_id, approve=True, store_ids=ids, decided_by=new_id)
     assert pg_repo.get_manager(new_id).can_sign_in and pg_repo.store_ids(new_id) == [ids[0]]
 
-    pg_repo.update_password(new_id, generate_password_hash("new-password-1"))
+    previous = pg_repo.get_manager(new_id).password_revision
+    revision = pg_repo.update_password(new_id, generate_password_hash("new-password-1"))
+    assert revision != previous
+    assert pg_repo.get_manager(new_id).password_revision == revision
+    assert (
+        pg_repo.find_by_username(pg_repo.get_manager(new_id).username)[0].password_revision
+        == revision
+    )
     assert check_password_hash(pg_repo.get_password_hash(new_id), "new-password-1")
+
+
+def test_change_password_revokes_other_browsers(client):
+    other = client.application.test_client()
+    for browser in (client, other):
+        _login(browser, "priya", "correct-horse-battery")
+        assert browser.get("/chat").status_code == 200
+    assert _change(client, "correct-horse-battery", "brand-new-password").status_code == 302
+    assert client.get("/chat").status_code == 200
+    assert other.get("/api/conversations").status_code == 401
+    assert other.get("/chat").status_code == 302
+    assert _login(other, "priya", "brand-new-password").status_code == 302
+    assert other.get("/chat").status_code == 200

@@ -46,11 +46,21 @@ def alert_sql(metric: Metric, period: DateRange) -> str:
     """``store, <metric>`` per store for the period (validated again before it runs)."""
     if metric.query is not None or not (metric.select and metric.from_ and metric.where):
         raise ValueError(f"metric {metric.key!r} can't be used in an alert")
+    # Aggregate before the outer join so COUNT(*) never counts a placeholder row.
+    additive = metric.unit == "count" or metric.key in {
+        "revenue",
+        "gross_sales",
+        "amount_collected",
+        "item_revenue",
+        "discount_given",
+    }
+    value = "COALESCE(t.amount, 0)" if additive else "t.amount"
     return (
-        f"SELECT s.store_name AS store, {metric.select} AS {metric.key} "
-        f"FROM {metric.from_} JOIN stores s ON s.store_id = o.store_id "
+        f"SELECT s.store_name AS store, {value} AS {metric.key} "
+        "FROM stores s LEFT JOIN ("
+        f"SELECT o.store_id, {metric.select} AS amount FROM {metric.from_} "
         f"WHERE ({metric.where}) AND {period.sql_condition('o.order_date_ist')} "
-        "GROUP BY s.store_name ORDER BY s.store_name"
+        "GROUP BY o.store_id) t ON t.store_id = s.store_id ORDER BY s.store_name"
     )
 
 
@@ -101,6 +111,8 @@ def alert_message(
     title = f"{metric.label} {comparator} {limit} at {stores}"[:120]
     lines = [f"{metric.label} for {period.label} was {comparator} your limit of {limit}:"]
     lines += [f"• {h.store}: {format_value(h.value, metric.unit)}" for h in hits]
+    if any(hit.value == 0 for hit in hits):
+        lines.append("Zero may reflect missing data. Check data freshness before acting.")
     if period.partial:
         lines.append("(Today isn't over yet, so today's figures are partial.)")
     body = "\n".join(lines)

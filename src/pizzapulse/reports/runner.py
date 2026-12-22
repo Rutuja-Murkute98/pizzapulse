@@ -101,15 +101,19 @@ class ScheduleRunner:
             next_scheduled_at = next_run(
                 schedule.frequency, schedule.hour, schedule.weekday, finished_at
             )
-            self._store.finish_run(
+            assert schedule.claimed_at is not None
+            finished = self._store.finish_run(
                 schedule.schedule_id,
                 stored_status,
                 finished_at,
                 next_scheduled_at,
                 failures,
                 pause,
+                schedule.claimed_at,
             )
-            if pause:
+            if not finished:
+                logger.warning("schedule %s lease lost before completion", schedule.schedule_id)
+            elif pause:
                 self._store.notify(
                     schedule.manager_id,
                     schedule.schedule_id,

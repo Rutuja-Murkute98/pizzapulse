@@ -1,5 +1,7 @@
 # Staging verification checklist
 
+For Phase 3 use the [native free deployment guide](free-deployment.md) and [verification record](phase3-results.md). Hosted checks remain pending.
+
 **Status: UNVERIFIED.** No dedicated staging deployment or documented staging checklist was found
 in this repository. The local `pizzapulse_phase1_*` databases are not evidence of an isolated,
 running staging environment.

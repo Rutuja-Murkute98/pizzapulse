@@ -12,7 +12,7 @@ import time
 import uuid
 from datetime import timedelta
 
-from flask import Flask, g, jsonify, render_template, request
+from flask import Flask, abort, g, jsonify, redirect, render_template, request
 from psycopg_pool import ConnectionPool
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -61,7 +61,7 @@ def _check_secret(secret: str, testing: bool) -> None:
 def _app_pool(settings: Settings) -> ConnectionPool:
     return ConnectionPool(
         conninfo=settings.database.app_conninfo(),
-        min_size=1,
+        min_size=min(settings.database.pool_min_size, 1),
         max_size=max(2, settings.database.pool_max_size // 2),
         timeout=settings.database.pool_timeout_s,
         check=ConnectionPool.check_connection,
@@ -96,6 +96,7 @@ def create_app(
     app.config.update(
         SECRET_KEY=settings.web.secret_key or "test-only-secret",
         TESTING=testing,
+        DEBUG=False,
         SESSION_COOKIE_NAME="pizzapulse_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -106,9 +107,9 @@ def create_app(
     )
 
     hops = settings.web.trust_proxy_hops
-    if hops:  # behind a reverse proxy: trust its X-Forwarded-For / -Proto / -Host headers
+    if hops:  # behind a reverse proxy: trust its X-Forwarded-For / -Proto headers
         app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
-            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops
+            app.wsgi_app, x_for=hops, x_proto=hops, x_host=0
         )
 
     pools: list[ConnectionPool] = []
@@ -157,6 +158,29 @@ def create_app(
     app.register_blueprint(inbox.bp)
     app.register_blueprint(schedules_bp.bp)
     _register_hooks(app)
+    if settings.web.public_host:
+        app.config["TRUSTED_HOSTS"] = [settings.web.public_host]
+
+        @app.before_request
+        def require_tls():  # type: ignore[no-untyped-def]
+            if request.path == "/live" or request.is_secure:
+                return None
+            if request.method not in ("GET", "HEAD"):
+                abort(400)
+            return redirect(
+                "https://" + settings.web.public_host + request.full_path.removesuffix("?"), 308
+            )
+
+        @app.after_request
+        def hsts(response):  # type: ignore[no-untyped-def]
+            if request.is_secure:
+                response.headers["Strict-Transport-Security"] = "max-age=31536000"
+            return response
+
+    @app.get("/live")
+    def liveness() -> dict[str, str]:
+        return {"status": "ok"}
+
     if backend.demo_mode:
         logger.warning("LLM_MODE=demo: answers come from built-in example queries, not Claude")
     logger.info(

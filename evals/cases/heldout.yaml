@@ -1,0 +1,109 @@
+now: '2026-11-16T09:00:00+05:30'
+default_scope:
+- 1
+- 2
+- 3
+- 4
+- 5
+- 10
+cases:
+- id: unseen_payment_cards
+  question: For September, what was the average discount per completed card purchase, including purchases with no discount?
+  tags:
+  - payment
+  sql: SELECT AVG(o.discount_amount) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-09-01' AND o.order_date_ist < DATE '2026-10-01' AND o.payment_method = 'card'
+- id: unseen_payment_pair
+  question: In October, how many completed website orders did we have for each payment method?
+  tags:
+  - payment
+  sql: SELECT o.payment_method, COUNT(*) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-10-01' AND o.order_date_ist < DATE '2026-11-01' AND o.channel = 'website' GROUP BY o.payment_method
+- id: unseen_sales_span
+  question: From 11 Sep to 18 Sep, how much revenue did takeaway contribute?
+  tags:
+  - sales
+  sql: SELECT SUM(o.items_subtotal-o.discount_amount) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-09-11' AND o.order_date_ist < DATE '2026-09-19' AND o.fulfilment_type = 'takeaway'
+- id: unseen_sales_fee
+  question: How much did we collect in delivery fees on completed orders in August?
+  tags:
+  - sales
+  sql: SELECT SUM(o.delivery_fee) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-08-01' AND o.order_date_ist < DATE '2026-09-01'
+- id: unseen_tax_month
+  question: What was the total tax on completed dine-in bills in October?
+  tags:
+  - tax
+  sql: SELECT SUM(o.tax_amount) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-10-01' AND o.order_date_ist < DATE '2026-11-01' AND o.fulfilment_type = 'dine_in'
+- id: unseen_sales_day
+  question: What was the largest amount paid on a single completed order yesterday, including tax and delivery?
+  tags:
+  - sales
+  sql: SELECT MAX(o.total_amount) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-15' AND o.order_date_ist < DATE '2026-11-16'
+- id: unseen_customers_phone
+  question: How many distinct registered customers placed completed phone orders last week?
+  tags:
+  - customers
+  sql: SELECT COUNT(DISTINCT o.customer_id) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-09' AND o.order_date_ist < DATE '2026-11-16' AND o.channel = 'phone'
+- id: unseen_customers_guest
+  question: Count completed orders with no customer profile by channel in September.
+  tags:
+  - customers
+  sql: SELECT o.channel, COUNT(*) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-09-01' AND o.order_date_ist < DATE '2026-10-01' AND o.customer_id IS NULL GROUP BY o.channel
+- id: unseen_orders_evening
+  question: How many orders were completed at or after 9 pm last week by order hour, as a single total?
+  tags:
+  - orders
+  sql: SELECT COUNT(*) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-09' AND o.order_date_ist < DATE '2026-11-16' AND o.order_hour_ist >= 21
+- id: unseen_cancel_payment
+  question: In August how many orders were cancelled due to failed payment?
+  tags:
+  - cancel
+  sql: SELECT COUNT(*) FROM orders o WHERE o.status = 'cancelled' AND o.order_date_ist >= DATE '2026-08-01' AND o.order_date_ist < DATE '2026-09-01' AND o.cancel_reason = 'payment_failed'
+- id: unseen_cancel_reason
+  question: Split cancelled app orders by reason for this month.
+  tags:
+  - cancel
+  sql: SELECT o.cancel_reason, COUNT(*) FROM orders o WHERE o.status = 'cancelled' AND o.order_date_ist >= DATE '2026-11-01' AND o.order_date_ist < DATE '2026-11-17' AND o.channel = 'app' GROUP BY o.cancel_reason
+- id: unseen_promo_count
+  question: How many distinct promotion IDs were redeemed on completed purchases last week?
+  tags:
+  - promo
+  sql: SELECT COUNT(DISTINCT o.promotion_id) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-09' AND o.order_date_ist < DATE '2026-11-16'
+- id: unseen_promo_channel
+  question: For each channel, total the discounts on completed orders with promotions in October.
+  tags:
+  - promo
+  sql: SELECT o.channel, SUM(o.discount_amount) FROM orders o WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-10-01' AND o.order_date_ist < DATE '2026-11-01' AND o.promotion_id IS NOT NULL GROUP BY o.channel
+- id: unseen_delivery_rating
+  question: Count five-star delivered orders in September.
+  tags:
+  - delivery
+  sql: SELECT COUNT(*) FROM orders o JOIN deliveries d ON d.order_id=o.order_id AND d.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-09-01' AND o.order_date_ist < DATE '2026-10-01' AND d.delivery_status = 'delivered' AND d.customer_rating = 5
+- id: unseen_delivery_far
+  question: How many successful deliveries travelled more than 5 km yesterday?
+  tags:
+  - delivery
+  sql: SELECT COUNT(*) FROM orders o JOIN deliveries d ON d.order_id=o.order_id AND d.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-15' AND o.order_date_ist < DATE '2026-11-16' AND d.delivery_status = 'delivered' AND d.distance_km > 5
+- id: unseen_delivery_locality
+  question: How many different localities received successful deliveries this month?
+  tags:
+  - delivery
+  sql: SELECT COUNT(DISTINCT d.delivery_locality) FROM orders o JOIN deliveries d ON d.order_id=o.order_id AND d.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-01' AND o.order_date_ist < DATE '2026-11-17' AND d.delivery_status = 'delivered'
+- id: unseen_delivery_unrated
+  question: How many successful deliveries went unrated last week?
+  tags:
+  - delivery
+  sql: SELECT COUNT(*) FROM orders o JOIN deliveries d ON d.order_id=o.order_id AND d.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-09' AND o.order_date_ist < DATE '2026-11-16' AND d.delivery_status = 'delivered' AND d.customer_rating IS NULL
+- id: unseen_items_menu
+  question: How many different menu items sold via the app in August?
+  tags:
+  - items
+  sql: SELECT COUNT(DISTINCT i.menu_item_id) FROM orders o JOIN order_items i ON i.order_id=o.order_id AND i.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-08-01' AND o.order_date_ist < DATE '2026-09-01' AND o.channel='app'
+- id: unseen_items_qty
+  question: Count all item units on completed takeaway orders last week.
+  tags:
+  - items
+  sql: SELECT SUM(i.quantity) FROM orders o JOIN order_items i ON i.order_id=o.order_id AND i.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-09' AND o.order_date_ist < DATE '2026-11-16' AND o.fulfilment_type='takeaway'
+- id: unseen_items_max
+  question: What was the highest unit price charged for any item sold yesterday?
+  tags:
+  - items
+  sql: SELECT MAX(i.unit_price) FROM orders o JOIN order_items i ON i.order_id=o.order_id AND i.store_id=o.store_id WHERE o.status = 'completed' AND o.order_date_ist >= DATE '2026-11-15' AND o.order_date_ist < DATE '2026-11-16'

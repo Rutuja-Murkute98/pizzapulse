@@ -17,6 +17,7 @@ from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
 
 from pizzapulse.agent import Turn
+from pizzapulse.db.masking import history_text
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,8 @@ class Manager:
     manager_role: str  # store_manager | area_manager | admin
     is_active: bool
     approval_status: str = "approved"  # pending | approved | rejected
+
+    password_revision: str = "initial"
 
     @property
     def is_admin(self) -> bool:
@@ -123,8 +126,8 @@ class Repository(Protocol):
         """Update last_login_at."""
         ...
 
-    def update_password(self, manager_id: int, password_hash: str) -> None:
-        """Store a new password hash."""
+    def update_password(self, manager_id: int, password_hash: str) -> str:
+        """Store a new hash and return its session revision."""
         ...
 
     def store_directory(self) -> list[StoreEntry]:
@@ -198,6 +201,7 @@ class Repository(Protocol):
         ...
 
 
+_REVISION = "COALESCE(EXTRACT(EPOCH FROM password_changed_at)::text, 'initial')"
 _MANAGER_COLS = "manager_id, username, display_name, manager_role, is_active, approval_status"
 
 
@@ -210,16 +214,17 @@ class PgRepository:
     def find_by_username(self, username: str) -> tuple[Manager, str] | None:
         with self._pool.connection() as conn:
             row = conn.execute(
-                f"SELECT {_MANAGER_COLS}, password_hash FROM app.managers "
+                f"SELECT {_MANAGER_COLS}, {_REVISION}, password_hash FROM app.managers "
                 "WHERE lower(username) = lower(%s)",
                 (username,),
             ).fetchone()
-        return (Manager(*row[:6]), row[6]) if row else None
+        return (Manager(*row[:-1]), row[-1]) if row else None
 
     def get_manager(self, manager_id: int) -> Manager | None:
         with self._pool.connection() as conn:
             row = conn.execute(
-                f"SELECT {_MANAGER_COLS} FROM app.managers WHERE manager_id = %s", (manager_id,)
+                f"SELECT {_MANAGER_COLS}, {_REVISION} FROM app.managers WHERE manager_id = %s",
+                (manager_id,),
             ).fetchone()
         return Manager(*row) if row else None
 
@@ -244,13 +249,17 @@ class PgRepository:
                 "UPDATE app.managers SET last_login_at = now() WHERE manager_id = %s", (manager_id,)
             )
 
-    def update_password(self, manager_id: int, password_hash: str) -> None:
+    def update_password(self, manager_id: int, password_hash: str) -> str:
         with self._pool.connection() as conn:
-            conn.execute(
-                "UPDATE app.managers SET password_hash = %s, password_changed_at = now() "
-                "WHERE manager_id = %s",
+            row = conn.execute(
+                "UPDATE app.managers SET password_hash = %s, "
+                "password_changed_at = clock_timestamp() "
+                f"WHERE manager_id = %s RETURNING {_REVISION}",
                 (password_hash, manager_id),
-            )
+            ).fetchone()
+            if row is None:
+                raise LookupError("Account no longer exists")
+            return str(row[0])
 
     def store_directory(self) -> list[StoreEntry]:
         with self._pool.connection() as conn:
@@ -327,7 +336,10 @@ class PgRepository:
                 "ORDER BY created_at DESC, turn_id DESC LIMIT %s",
                 (manager_id, conversation_id, limit),
             ).fetchall()
-        return [Turn(q, sql, a) for q, sql, a in reversed(rows)]
+        return [
+            Turn(history_text(q), history_text(sql) if sql else sql, history_text(a))
+            for q, sql, a in reversed(rows)
+        ]
 
     def save_turn(
         self,
@@ -408,7 +420,10 @@ class PgRepository:
                 "GROUP BY conversation_id ORDER BY max(created_at) DESC LIMIT %s",
                 (manager_id, limit),
             ).fetchall()
-        return [ConversationSummary(str(c), str(t), last, int(n)) for c, t, last, n in rows]
+        return [
+            ConversationSummary(str(c), history_text(str(t)), last, int(n))
+            for c, t, last, n in rows
+        ]
 
     def conversation_turns(
         self, manager_id: int, conversation_id: str, limit: int
@@ -420,7 +435,9 @@ class PgRepository:
                 "ORDER BY created_at, turn_id LIMIT %s",
                 (manager_id, conversation_id, limit),
             ).fetchall()
-        return [PastTurn(str(q), str(st), str(a), c) for q, st, a, c in rows]
+        return [
+            PastTurn(history_text(str(q)), str(st), history_text(str(a)), c) for q, st, a, c in rows
+        ]
 
     def ping(self) -> bool:
         try:

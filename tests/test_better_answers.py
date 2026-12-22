@@ -282,3 +282,38 @@ def test_pg_saved_questions_and_history() -> None:
         finally:
             with psycopg.connect(admin_url, autocommit=True) as conn:
                 conn.execute("DELETE FROM app.managers WHERE manager_id = ANY(%s)", ([me, other],))
+
+
+def test_free_usage_distinguishes_retries_from_cooldown_skips() -> None:
+    from pizzapulse.agent import LLMUsage
+
+    response = _response([])
+    response.usage = [
+        LLMUsage(
+            "generate_sql",
+            "model",
+            100,
+            50,
+            0,
+            0,
+            120,
+            fallback_used=True,
+            provider="groq",
+            fallbacks=3,
+            attempts=2,
+        )
+    ]
+    usage = chat_response(response, demo_mode=False)["usage"]
+    assert usage["llm_calls"] == 2
+    assert usage["steps"] == [
+        dict(
+            step="generate_sql",
+            model="model",
+            provider="groq",
+            input_tokens=100,
+            output_tokens=50,
+            latency_ms=120,
+            fallbacks=3,
+            attempts=2,
+        )
+    ]

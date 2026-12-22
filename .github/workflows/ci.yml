@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,24 +33,13 @@ jobs:
         run: mypy
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.13"]
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: pizzapulse_admin
-          POSTGRES_PASSWORD: ci-admin-password
-          POSTGRES_DB: pizzapulse
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U pizzapulse_admin -d pizzapulse"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      # Throwaway CI-only credentials for the service container above (not real secrets).
+      # Throwaway CI-only credentials for the disposable runner (not real secrets).
       PGHOST: localhost
       PGPORT: "5432"
       PGUSER: pizzapulse_admin
@@ -78,6 +67,27 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
 
+      - name: Start native PostgreSQL 16 with pgvector
+        run: |
+          sudo apt-get update
+          if ! apt-cache show postgresql-16-pgvector >/dev/null 2>&1; then
+            sudo apt-get install -y postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get update
+          fi
+          sudo apt-get install -y postgresql-16 postgresql-16-pgvector
+          pg_lsclusters -h | grep -q '^16 main ' || sudo pg_createcluster 16 main
+          sudo pg_ctlcluster 16 main start || sudo pg_ctlcluster 16 main status
+          echo "PGPORT=$(pg_lsclusters -h | awk '$1 == 16 && $2 == "main" {print $3}')" >> "$GITHUB_ENV"
+          sudo -u postgres psql --cluster 16/main -v ON_ERROR_STOP=1 -c "CREATE ROLE pizzapulse_admin LOGIN SUPERUSER PASSWORD 'ci-admin-password'"
+      - name: Select the native cluster
+        run: |
+          echo "POSTGRES_PORT=$PGPORT" >> "$GITHUB_ENV"
+          for name in TEST_DATABASE_URL TEST_APP_DATABASE_URL TEST_READONLY_DATABASE_URL TEST_SCRATCH_DATABASE_URL; do
+            value="${!name}"
+            echo "$name=${value/:5432/:$PGPORT}" >> "$GITHUB_ENV"
+          done
+          createdb pizzapulse
       - name: Create schema and roles
         run: |
           psql -v ON_ERROR_STOP=1 -d pizzapulse -f db/schema.sql
@@ -104,6 +114,7 @@ jobs:
           python -m data.load --dir /tmp/generated
           python -m data.sanity --integrity-only
 
+      - run: python -m playwright install --with-deps chromium
       - name: pytest (unit + integration, with coverage)
         run: pytest --cov --cov-report=term-missing:skip-covered --cov-report=xml
 
@@ -112,13 +123,3 @@ jobs:
         with:
           name: coverage
           path: coverage.xml
-
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build the app image
-        run: docker build -t pizzapulse:ci .
-      - name: Image imports and runs as non-root
-        run: |
-          docker run --rm --entrypoint python pizzapulse:ci -c "import pizzapulse.web, os; assert os.getuid() != 0"

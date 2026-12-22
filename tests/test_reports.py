@@ -115,7 +115,7 @@ class FakeScheduleStore:
         )[:limit]
         for s in due:
             self.schedules[s.schedule_id] = replace(s, claimed_at=now)
-        return due
+        return [self.schedules[s.schedule_id] for s in due]
 
     def finish_run(
         self,
@@ -125,7 +125,13 @@ class FakeScheduleStore:
         next_run_at: datetime,
         consecutive_failures: int,
         pause: bool,
-    ) -> None:
+        claimed_at: datetime,
+    ) -> bool:
+        if (
+            schedule_id not in self.schedules
+            or self.schedules[schedule_id].claimed_at != claimed_at
+        ):
+            return False
         self.finished.append((schedule_id, status))
         if schedule_id in self.schedules:
             self.schedules[schedule_id] = replace(
@@ -137,6 +143,7 @@ class FakeScheduleStore:
                 consecutive_failures=consecutive_failures,
                 paused=self.schedules[schedule_id].paused or pause,
             )
+        return True
 
     def notify(
         self,
@@ -293,7 +300,7 @@ def test_every_alert_metric_builds_valid_sql() -> None:
         sql = alert_sql(metric, period)
         query = validate_sql(sql, max_rows=200)
         assert "stores" in query.tables and "o.order_date_ist >= DATE '2026-11-28'" in sql
-        assert "GROUP BY s.store_name" in sql
+        assert "GROUP BY o.store_id" in sql and "LEFT JOIN" in sql
 
 
 def test_alert_sql_rejects_query_metrics() -> None:
@@ -355,7 +362,7 @@ def test_abandoned_claim_is_retried_after_lease() -> None:
     due = _due(store, report())
 
     first = store.claim_due(NOW, 1)
-    assert first == [due]
+    assert first == [replace(due, claimed_at=NOW)]
     assert store.schedules[due.schedule_id].next_run_at == due.next_run_at
     assert store.claim_due(NOW + CLAIM_LEASE - timedelta(seconds=1), 1) == []
 
@@ -406,7 +413,7 @@ def test_report_claim_recovers_after_restart_before_inbox_write() -> None:
     due = _due(store, report())
 
     # The old scheduler has claimed the row but stops before invoking the report or writing inbox.
-    assert store.claim_due(NOW, 1) == [due]
+    assert store.claim_due(NOW, 1) == [replace(due, claimed_at=NOW)]
     assert store.notifications == []
     assert store.schedules[due.schedule_id].next_run_at == due.next_run_at
 
@@ -601,7 +608,16 @@ def test_pg_schedule_store_round_trip() -> None:
             assert all(s.manager_id != me for s in again)  # claim lease is active
             recovered = store.claim_due(datetime.now(UTC) + CLAIM_LEASE, 50)
             assert r.schedule_id in {s.schedule_id for s in recovered}  # stale claim is retried
-            store.finish_run(r.schedule_id, "sent", datetime.now(UTC), later, 0, False)
+            old = next(s for s in claimed if s.schedule_id == r.schedule_id)
+            new = next(s for s in recovered if s.schedule_id == r.schedule_id)
+            assert old.claimed_at and new.claimed_at
+            assert not store.finish_run(
+                r.schedule_id, "stale", datetime.now(UTC), later, 5, True, old.claimed_at
+            )
+            assert store.list_schedules(me)[0].claimed_at == new.claimed_at
+            assert store.finish_run(
+                r.schedule_id, "sent", datetime.now(UTC), later, 0, False, new.claimed_at
+            )
             assert store.list_schedules(me)[0].last_status == "sent"
             assert store.list_schedules(me)[0].consecutive_failures == 0
 
@@ -648,3 +664,34 @@ def test_every_alert_metric_runs_on_the_database() -> None:
             )
             assert result.columns == ("store", metric.key)
             assert len(result.rows) <= 1  # one store in scope (row-level security)
+
+
+def test_zero_revenue_notifies_with_data_warning():
+    store = FakeScheduleStore()
+    _due(store, alert(metric_key="revenue", comparator="below", threshold=Decimal("100")))
+    _runner(store, executor=FakeExecutor([("Banjara Hills", 0)])).run_due()
+    assert "missing data" in store.notifications[0][1].body
+    assert not evaluate([("A", None), ("B", 100)], "below", Decimal("100"))
+
+
+@pytest.mark.integration
+def test_empty_period_includes_zero_sales_but_no_average():
+    url = os.getenv("TEST_READONLY_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_READONLY_DATABASE_URL not set")
+    from psycopg_pool import ConnectionPool
+
+    from pizzapulse.db import SafeExecutor
+
+    period = resolve_date_phrase("yesterday", datetime(2099, 1, 1, tzinfo=UTC))
+    with ConnectionPool(url, min_size=1, max_size=2) as pool:
+        executor = SafeExecutor(pool, max_rows=200, statement_timeout_ms=10000)
+        for key, expected in [
+            ("revenue", 0),
+            ("order_count", 0),
+            ("aov", None),
+            ("cancellation_rate", None),
+        ]:
+            sql = alert_sql(load_catalog().metric(key), period)
+            rows = executor.run(validate_sql(sql, max_rows=200), StoreScope.of([1, 2])).rows
+            assert len(rows) == 2 and all(value == expected for _, value in rows)

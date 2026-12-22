@@ -203,6 +203,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     llm = args.llm or os.getenv("LLM_MODE", "claude")
+    if llm == "free":
+        sys.stderr.write("Use python -m evals.free pilot or full for capped, resumable runs.\n")
+        return 2
     api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     has_key = api_key not in ("", "your-anthropic-api-key") or bool(
         os.getenv("ANTHROPIC_AUTH_TOKEN")

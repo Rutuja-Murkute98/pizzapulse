@@ -87,3 +87,25 @@ def test_demo_answers_the_ui_example_questions(real_executor, question: str) -> 
     r = _agent(real_executor).ask(question, StoreScope.of([1, 2]), now=NOW)
     assert r.status == "answered", (r.status, r.answer)
     assert r.rows
+
+
+@pytest.mark.parametrize(("location", "ids"), [(" in Banjara Hills", [1]), ("", [1, 2])])
+def test_demo_sales_scope_even_without_template_filter(location, ids):
+    executor = FakeExecutor(rows_handler(("revenue",), [(12,)]))
+    response = _agent(executor).ask(
+        f"What were my sales{location} yesterday?", StoreScope.of([1, 2]), now=NOW
+    )
+    assert response.status == "answered"
+    assert executor.queries[0][1] == StoreScope.of(ids)
+    if location:
+        assert "o.store_id IN (1)" in executor.queries[0][0]
+
+
+@pytest.mark.integration
+def test_named_store_matches_single_store_sales(real_executor):
+    agent = _agent(real_executor)
+    question = "What were my sales in Banjara Hills yesterday?"
+    single = agent.ask(question, StoreScope.of([1]), now=NOW)
+    area = agent.ask(question, StoreScope.of([1, 2]), now=NOW)
+    assert single.status == area.status == "answered"
+    assert area.rows == single.rows and area.rows

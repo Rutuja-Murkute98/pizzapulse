@@ -44,7 +44,8 @@ FAILURES: dict[str, str] = {
     ),
     "rejected": "Sorry, I can't run that lookup.",
     "db_unavailable": "The sales database isn't reachable right now. Please try again shortly.",
-    "llm_unavailable": "The assistant is busy right now. Please try again in a minute.",
+    "llm_unavailable": "The assistant is busy or has reached a usage limit. "
+    "Please try again later. Daily limits may take up to 24 hours to reset.",
     "internal": "Something went wrong while answering. Please try again.",
 }
 

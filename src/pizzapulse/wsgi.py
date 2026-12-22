@@ -11,6 +11,7 @@ import os
 
 from pizzapulse.config import load_settings
 from pizzapulse.logging_setup import configure_logging
+from pizzapulse.monitoring import configure_monitoring
 from pizzapulse.web import create_app
 
 # A WSGI worker never needs the schema-owner credentials.
@@ -22,6 +23,9 @@ for admin_key in (
     "PGDATABASE",
 ):
     os.environ.pop(admin_key, None)
+if os.getenv("RENDER") == "true" and not os.getenv("PUBLIC_HOST", "").strip():
+    raise RuntimeError("Set PUBLIC_HOST for the HTTPS service")
 settings = load_settings()
 configure_logging(settings.log_level, settings.log_format)
+configure_monitoring()
 app = create_app(settings)
