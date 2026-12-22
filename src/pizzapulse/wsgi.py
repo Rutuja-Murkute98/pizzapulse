@@ -9,15 +9,16 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
+from functools import cache
 from threading import Lock
-from typing import Any
-
-from flask import Flask
+from typing import TYPE_CHECKING, Any
 
 from pizzapulse.config import load_settings
 from pizzapulse.logging_setup import configure_logging
 from pizzapulse.monitoring import configure_monitoring
-from pizzapulse.web import create_app
+
+if TYPE_CHECKING:
+    from flask import Flask
 
 # A WSGI worker never needs the schema-owner credentials.
 for admin_key in (
@@ -39,11 +40,23 @@ _lock = Lock()
 _worker: tuple[int, Flask] | None = None
 
 
+@cache
+def _liveness() -> Flask:
+    from pizzapulse.web import create_live_app
+
+    return create_live_app(settings)
+
+
 def app(environ: dict[str, Any], start_response: Any) -> Iterable[bytes]:
     global _worker
+    if environ.get("PATH_INFO") == "/live":
+        return _liveness()(environ, start_response)
+
     pid = os.getpid()
     with _lock:
         if _worker is None or _worker[0] != pid:
+            from pizzapulse.web import create_app
+
             configure_monitoring()
             _worker = pid, create_app(settings)
         application = _worker[1]
