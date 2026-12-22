@@ -96,3 +96,25 @@ def test_voyage_needs_a_key_and_hides_it() -> None:
 def test_unknown_embedding_provider_rejected() -> None:
     with pytest.raises(ConfigError, match="EMBEDDINGS_PROVIDER"):
         load_settings({**BASE, "EMBEDDINGS_PROVIDER": "openai"})
+
+
+@pytest.mark.parametrize("root", ["system", "", "/custom CA/root.pem"])
+def test_neon_verifies_certificate_and_hostname_for_both_roles(root: str) -> None:
+    import certifi
+    from psycopg.conninfo import conninfo_to_dict
+
+    env = {**BASE, "POSTGRES_HOST": "example.aws.neon.tech", "PGSSLMODE": "require"}
+    if root:
+        env["PGSSLROOTCERT"] = root
+    db = load_settings(env).database
+    for dsn in (db.app_conninfo(), db.readonly_conninfo()):
+        options = conninfo_to_dict(dsn)
+        assert options["sslmode"] == "verify-full"
+        assert options["sslrootcert"] == (root if root.startswith("/") else certifi.where())
+
+
+def test_non_neon_connections_keep_libpq_defaults() -> None:
+    db = load_settings(BASE).database
+    for dsn in (db.app_conninfo(), db.readonly_conninfo()):
+        assert "sslmode=" not in dsn
+        assert "sslrootcert=" not in dsn

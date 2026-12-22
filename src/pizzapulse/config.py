@@ -30,6 +30,16 @@ class DatabaseSettings:
     pool_min_size: int
     pool_max_size: int
     pool_timeout_s: float
+    sslrootcert: str = ""
+
+    def _tls_options(self) -> dict[str, str]:
+        """Verify Neon hosts even when libpq cannot locate the system CA store."""
+        if not self.host.lower().endswith(".neon.tech"):
+            return {}
+        import certifi
+
+        root = certifi.where() if self.sslrootcert in ("", "system") else self.sslrootcert
+        return {"sslmode": "verify-full", "sslrootcert": root}
 
     def readonly_conninfo(self) -> str:
         """libpq connection string for the read-only role that runs generated SQL."""
@@ -42,6 +52,7 @@ class DatabaseSettings:
             user=self.readonly_user,
             password=self.readonly_password or None,
             application_name="pizzapulse-readonly",
+            **self._tls_options(),
         )
 
     def app_conninfo(self) -> str:
@@ -55,6 +66,7 @@ class DatabaseSettings:
             user=self.app_user,
             password=self.app_password or None,
             application_name="pizzapulse-app",
+            **self._tls_options(),
         )
 
     def __repr__(self) -> str:  # keep passwords out of logs and tracebacks
@@ -285,6 +297,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         app_password=r.env.get("DB_APP_PASSWORD", ""),
         pool_min_size=r.integer("DB_POOL_MIN_SIZE", 1, 0, 50),
         pool_max_size=r.integer("DB_POOL_MAX_SIZE", 10, 1, 100),
+        sslrootcert=r.env.get("PGSSLROOTCERT", "").strip(),
         pool_timeout_s=float(r.integer("DB_POOL_TIMEOUT_S", 10, 1, 120)),
     )
     safety = SafetySettings(
