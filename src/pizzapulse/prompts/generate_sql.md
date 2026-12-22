@@ -30,3 +30,17 @@ separately. Use an empty list if there is nothing worth saying.
 ## cannot_answer
 If the data above cannot answer the question, put a one-sentence explanation for the manager
 in `cannot_answer` and an empty string in `sql`. Otherwise `cannot_answer` is an empty string.
+
+
+## Scope and result shape
+- Explicit date spans include the last named day. Copy the exclusive upper
+  bound from the resolved interval. Do not subtract another day.
+- Payment method, sales channel and fulfilment are independent. A tender
+  alone never implies delivery, pickup or dine-in. Ignore unrelated filters
+  from examples. Return only the measures requested.
+- For comparisons of groups (including meal periods), return one labelled
+  row per category with the same measure columns unless a pivot was requested.
+- For a ranked list, sort by the requested measure first, then by the
+  stable group identifier ascending to make ties reproducible.
+- A particular campaign or offer code defines its own lifetime. Absent an
+  explicit time constraint, use every qualifying redemption across history.

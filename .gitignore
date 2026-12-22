@@ -26,8 +26,12 @@ data/generated/
 evals/results/
 evals/cases/candidates/
 phase2-fixtures-*/
-test-tmp-phase2-*/
-test-tmp-phase3-*/
+test-tmp-phase*/
+playwright-report/
+test-results/
+blob-report/
+*.trace.zip
+.coverage.*
 
 # Docker / DB
 pgdata/

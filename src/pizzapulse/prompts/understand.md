@@ -38,3 +38,9 @@ follow-up needs a prior store or other detail that is absent from that history.
 - `standalone_question`: the question rewritten so it makes sense on its own, using the
   history for follow-ups ("and the week before?" becomes a full question). Keep the
   manager's store and date words unchanged. If there is no history, repeat the question.
+
+
+Keep a connected date span together as one phrase, including both endpoints.
+Use two phrases only for a comparison of separate periods. First-person pronouns
+refer to the manager's scope. Never extract them as place names. Preserve the
+original filters when restating the question.

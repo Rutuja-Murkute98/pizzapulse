@@ -239,7 +239,7 @@ examples:
       WHERE d.delivery_status = 'delivered'
         AND o.order_date_ist >= DATE '2026-10-01' AND o.order_date_ist < DATE '2026-11-01'
       GROUP BY st.staff_code
-      ORDER BY deliveries DESC
+      ORDER BY deliveries DESC, st.staff_code ASC
       LIMIT 10
 
   - id: cancellation_reasons

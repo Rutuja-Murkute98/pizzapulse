@@ -23,12 +23,12 @@ git fetch origin
 git log --oneline origin/main..main
 git merge-base --is-ancestor origin/main main
 if ($LASTEXITCODE) { throw "Remote main moved. Merge and retest before publishing." }
-git merge-base --is-ancestor main feat/deploy
+git merge-base --is-ancestor main feat/polish
 if ($LASTEXITCODE) { throw "Check branch ancestry before publishing." }
-git push -u origin feat/deploy
+git push -u origin feat/polish
 ```
 
-On GitHub choose **Pull requests → New pull request**, base `main`, compare `feat/deploy`. This includes the two local main merges and the native CI workflow. Avoid pushing the intermediate main revision separately because it still has the old container CI job. Do not force-push. In [Actions](https://github.com/Rutuja-Murkute98/pizzapulse/actions) select **CI**, open the exact commit, then inspect **lint**, **test (3.11)** and **test (3.13)**. Confirm SQL security checks, integration tests and coverage. Merge the deployment PR only after these pass. Choose **Create a merge commit** to preserve ancestry. Check CI on merged main too. Then run `git switch main` and `git pull --ff-only origin main`. If Actions are disabled, use **Settings → Actions → General** to allow the workflow. Stay within the private repository's included minutes and set a zero overage budget.
+On GitHub choose **Pull requests → New pull request**, base `main`, compare `feat/polish`. This includes the two local main merges and the native CI workflow. Avoid pushing the intermediate main revision separately because it still has the old container CI job. Do not force-push. In [Actions](https://github.com/Rutuja-Murkute98/pizzapulse/actions) select **CI**, open the exact commit, then inspect **lint**, **test (3.11)** and **test (3.13)**. Confirm SQL security checks, integration tests and coverage. Merge the release PR only after these pass. Choose **Create a merge commit** to preserve ancestry. Check CI on merged main too. Then run `git switch main` and `git pull --ff-only origin main`. If Actions are disabled, use **Settings → Actions → General** to allow the workflow. Stay within the private repository's included minutes and set a zero overage budget.
 
 ## 2. Prepare the database
 
@@ -85,7 +85,7 @@ python -m data.generate --scale 0.1 --days 365 --out instance/demo-fixture
 python -m data.load --dir instance/demo-fixture
 python -m data.sanity --integrity-only
 psql -X -c "SELECT count(*) FROM analytics.orders; SELECT pg_size_pretty(pg_database_size(current_database()));"
-python -c "import getpass, psycopg; from werkzeug.security import generate_password_hash; pw=getpass.getpass('Fresh admin password (20+ characters): '); assert len(pw)>=20; c=psycopg.connect(); c.execute('INSERT INTO app.managers(username,display_name,password_hash,manager_role) VALUES (%s,%s,%s,%s)',('demo.owner','Demo Owner',generate_password_hash(pw),'admin')); c.commit(); c.close()"
+python -m data.create_admin --username demo.owner --database $env:POSTGRES_DB
 ```
 
 Store the admin password privately. Avoid seeding shared demo passwords on a public site. Close the setup terminal when done. Check Neon **Usage** weekly. Keep at least 20% headroom on storage and compute. At 80%, pause scheduled work, back up and use a smaller fresh synthetic dataset. Avoid large vector indexes and unbounded chat history. The local synthetic source measured about 81 MB. Its size does not predict hosted usage exactly.
@@ -93,7 +93,7 @@ Store the admin password privately. Avoid seeding shared demo passwords on a pub
 ## 3. Deploy the web service
 
 1. Visit [Render](https://dashboard.render.com/), choose **New → Web Service → Git Provider → GitHub**, authorize only this repository and choose `Rutuja-Murkute98/pizzapulse`. Select merged `main` and leave Root Directory empty. Use a unique name, **Python 3**, a region near Neon and **Free**. Keep automatic deploys off until CI passes. No disk or worker is required.
-2. Set **Build Command** to `python -m pip install --require-hashes -r requirements.lock`. To enable Sentry append ` && python -m pip install -r requirements-monitoring.txt`. The runtime audit still flags four advisories in orjson 3.13.0. Review [the release record](phase3-results.md) before any exposure to untrusted users.
+2. Set **Build Command** to `python -m pip install --require-hashes -r requirements.lock`. To enable Sentry append ` && python -m pip install -r requirements-monitoring.txt`. The runtime audit still flags four advisories in orjson 3.13.0. Review [the latest audit](phase4-results.md#audit) before any exposure to untrusted users.
 3. Set **Start Command** to `gunicorn -c gunicorn.conf.py pizzapulse.wsgi:app`. Set **Health Check Path** to `/live`. Render supplies PORT. The liveness probe avoids waking the DB just to check the web process.
 4. In **Environment → Add Environment Variable**, add these values. Replace every angle-bracket placeholder. Set PUBLIC_HOST to the actual service hostname shown by Render. If it differs from the proposed name, correct it under Environment and redeploy. Generate a unique 48-byte secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"` in a private terminal. Keep it stable across restarts.
 
@@ -184,3 +184,11 @@ Remove-Item Env:PP_LOAD_TOKEN
 ```
 
 Revoke the temporary token. One simulated user sends one question per process. All five read public endpoints. For the audit use `python -m pip_audit --no-deps --disable-pip -r requirements.lock` and repeat for `requirements-monitoring.txt`. This checks pinned distributions. Recheck dependencies in the final host build.
+
+## Release verification
+
+Use the [live checklist](live-checklist.md) after deploying. For a pending multi-store signup, run the following in the setup terminal before approval. Replace the example username with the synthetic signup. This changes the pending role only. Review the assigned stores before approval.
+
+```powershell
+python -m data.set_pending_manager_role demo.area --database $env:POSTGRES_DB --role area_manager
+```

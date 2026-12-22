@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ValidationError
 
 from pizzapulse.agent import context as ctx
-from pizzapulse.agent import messages
+from pizzapulse.agent import intent, messages
 from pizzapulse.agent.llm import (
     LLMClient,
     LLMError,
@@ -195,7 +195,11 @@ class AgentNodes:
             state["visible_stores"],
             state.get("store_filter", []),
             state.get("date_ranges", []),
-            state["default_range"],
+            (
+                None
+                if intent.campaign(state["understanding"].standalone_question or state["question"])
+                else state["default_range"]
+            ),
             state.get("summary_through"),
         )
 
@@ -276,7 +280,12 @@ class AgentNodes:
         visible = state["visible_stores"]
         names = [s.store_name for s in visible]
         aliases = self.deps.store_aliases() if self.deps.store_aliases else self.deps.catalog.stores
-        stores = resolve_stores(u.store_mentions, visible, aliases)
+        mentions = [
+            m
+            for m in u.store_mentions
+            if m.strip().casefold() not in {"us", "we", "our", "ours", "me", "my", "mine"}
+        ]
+        stores = resolve_stores(mentions, visible, aliases)
         if stores.out_of_scope:
             return {
                 "route": "clarify",
@@ -289,7 +298,7 @@ class AgentNodes:
             return {"route": "clarify", "answer": messages.store_unknown(stores.unknown, names)}
 
         question = u.standalone_question.strip() or state["question"]
-        phrases = list(u.date_phrases) or find_date_phrases(question)
+        phrases = intent.date_mentions(question, u.date_phrases, find_date_phrases(question))
         ranges = []
         for phrase in dict.fromkeys(p.strip() for p in phrases if p.strip()):
             try:
@@ -336,6 +345,10 @@ class AgentNodes:
             return self._retry_or_fail(
                 state, f"The safety validator rejected the query: " f"{exc.reason}", "sql_failed"
             )
+        question = state["understanding"].standalone_question or state["question"]
+        issue = intent.mismatch(question, validated.sql, state.get("date_ranges", []))
+        if issue:
+            return self._retry_or_fail(state, issue, "sql_failed")
         return {"validated": validated, "route": "execute"}
 
     def execute(self, state: AgentState) -> dict[str, Any]:

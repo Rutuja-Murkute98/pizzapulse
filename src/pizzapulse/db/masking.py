@@ -89,3 +89,34 @@ def mask_result(columns: Sequence[str], rows: Sequence[Sequence[Any]]) -> Masked
         dropped_columns=dropped,
         redacted_cells=redacted_cells,
     )
+
+
+# Contextual history protection. Avoid treating store names and sales amounts as people.
+_HISTORY = (
+    re.compile(
+        r"(?i:\b(?:my name is|named|(?:customer|employee|rider|manager) name"
+        r"|contact person|name\s*[:=]|mr\.?|mrs\.?|ms\.?|dr\.?)\s*[:=]?\s+)"
+        r"[^\W\d_][^\W\d_'-]*(?:[-'][^\W\d_]+)*"
+        r"(?:\s+[A-Z][^\W\d_'-]*(?:[-'][^\W\d_]+)*){0,3}"
+    ),
+    re.compile(r"(?i:\b(?:customer|employee|rider|manager)\s+)[A-Z][a-z]+(?: +[A-Z][a-z]+){1,3}\b"),
+    re.compile(
+        r"(?i)\b(?:(?:home|street|shipping|delivery)\s+)?address\s*(?:is\b|[:=])\s*[^;\n]{1,180}"
+    ),
+    re.compile(r"(?i)\b(?:flat|apt|house|plot|unit)\s*(?:no\.?\s*)?#?\d[\w/-]*\b[^;\n]{0,100}"),
+    re.compile(
+        r"(?i)\b\d{1,5}[A-Z]?\s+(?:[a-z]+\s+){1,5}(?:street|road|lane|avenue|blvd|drive|st|rd)\b"
+    ),
+    re.compile(
+        r"(?i)\b(?:customer|employee|staff|account|order|rider|passport|tax|national)[ _-]*"
+        r"(?:id|number|no\.?|#)\s*[:=#-]?\s*(?:[a-z]{1,8}-?)?\d{3,}[\w-]*\b"
+    ),
+    re.compile(r"(?i)\b(?:[a-z]{5}\d{4}[a-z]|\d{4}[ -]?\d{4}[ -]?\d{4}(?:[ -]?\d{4})?)\b"),
+)
+
+
+def history_text(value: str) -> str:
+    """Mask likely identifiers before saving and when reading legacy history."""
+    for pattern in _HISTORY:
+        value = pattern.sub(REDACTED, value)
+    return redact_text(value)[0]

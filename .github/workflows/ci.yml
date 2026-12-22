@@ -114,6 +114,7 @@ jobs:
           python -m data.load --dir /tmp/generated
           python -m data.sanity --integrity-only
 
+      - run: python -m playwright install --with-deps chromium
       - name: pytest (unit + integration, with coverage)
         run: pytest --cov --cov-report=term-missing:skip-covered --cov-report=xml
 

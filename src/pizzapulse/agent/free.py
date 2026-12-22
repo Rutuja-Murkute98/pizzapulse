@@ -105,7 +105,15 @@ def prompt(req: LLMRequest, catalog: Catalog) -> str:
     )
 
 
-def send(p: FreeProvider, model: str, system: str, user: str, timeout: int) -> Reply:
+def send(
+    p: FreeProvider,
+    model: str,
+    system: str,
+    user: str,
+    timeout: int,
+    *,
+    output_limit: int | None = None,
+) -> Reply:
     headers = {"Content-Type": "application/json"}
     body: dict[str, Any]
     if p.name == "gemini":
@@ -114,7 +122,7 @@ def send(p: FreeProvider, model: str, system: str, user: str, timeout: int) -> R
         headers["x-goog-api-key"] = p.api_key
         body = {
             "contents": [{"role": "user", "parts": [{"text": system + "\n\n" + user}]}],
-            "generationConfig": {"temperature": 0, "maxOutputTokens": 2048},
+            "generationConfig": {"temperature": 0, "maxOutputTokens": output_limit or 2048},
         }
         if not model.startswith("gemma-"):
             body["generationConfig"]["responseMimeType"] = "application/json"
@@ -129,9 +137,11 @@ def send(p: FreeProvider, model: str, system: str, user: str, timeout: int) -> R
         body = {
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "max_tokens": 1536,
+            "max_tokens": output_limit or 1536,
             "temperature": 0,
         }
+        if p.name == "openrouter" and output_limit:
+            body.update(reasoning={"enabled": False}, response_format={"type": "json_object"})
         if p.name == "groq":
             body.update(reasoning_effort="low", response_format={"type": "json_object"})
     conn = HTTPSConnection(host, timeout=timeout)

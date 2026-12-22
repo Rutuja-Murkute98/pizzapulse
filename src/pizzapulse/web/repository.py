@@ -17,6 +17,7 @@ from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
 
 from pizzapulse.agent import Turn
+from pizzapulse.db.masking import history_text
 
 
 @dataclass(frozen=True)
@@ -335,7 +336,10 @@ class PgRepository:
                 "ORDER BY created_at DESC, turn_id DESC LIMIT %s",
                 (manager_id, conversation_id, limit),
             ).fetchall()
-        return [Turn(q, sql, a) for q, sql, a in reversed(rows)]
+        return [
+            Turn(history_text(q), history_text(sql) if sql else sql, history_text(a))
+            for q, sql, a in reversed(rows)
+        ]
 
     def save_turn(
         self,
@@ -416,7 +420,10 @@ class PgRepository:
                 "GROUP BY conversation_id ORDER BY max(created_at) DESC LIMIT %s",
                 (manager_id, limit),
             ).fetchall()
-        return [ConversationSummary(str(c), str(t), last, int(n)) for c, t, last, n in rows]
+        return [
+            ConversationSummary(str(c), history_text(str(t)), last, int(n))
+            for c, t, last, n in rows
+        ]
 
     def conversation_turns(
         self, manager_id: int, conversation_id: str, limit: int
@@ -428,7 +435,9 @@ class PgRepository:
                 "ORDER BY created_at, turn_id LIMIT %s",
                 (manager_id, conversation_id, limit),
             ).fetchall()
-        return [PastTurn(str(q), str(st), str(a), c) for q, st, a, c in rows]
+        return [
+            PastTurn(history_text(str(q)), str(st), history_text(str(a)), c) for q, st, a, c in rows
+        ]
 
     def ping(self) -> bool:
         try:
