@@ -1,6 +1,10 @@
 # PizzaPulse
 
-PizzaPulse is a local analytics chatbot that answers store managers’ questions about pizza sales using PostgreSQL.
+PizzaPulse lets store managers ask questions about pizza sales in plain language and inspect the PostgreSQL queries behind the answers.
+
+**[Open the live demo](https://pizzapulse-demo.onrender.com/)** · [Request an account](https://pizzapulse-demo.onrender.com/signup)
+
+The demo uses synthetic data. An admin must approve your account before you can ask questions. After a period of inactivity, allow about a minute for the first page to load.
 
 [![CI](https://github.com/Rutuja-Murkute98/pizzapulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rutuja-Murkute98/pizzapulse/actions/workflows/ci.yml)
 
@@ -134,11 +138,30 @@ Integration tests require separate `TEST_*_DATABASE_URL` settings. The scratch d
 - [Phase 4 results by model](docs/phase4-results.md) separate the original 60 from 20 new held-out questions. The batched SQL scores measure one part of the app. Of the six original misses, four passed on the first end-to-end check. The remaining two passed on targeted retries.
 - History masks common contact details, contextual names, addresses and identifiers. It can miss personal data. Use synthetic inputs only.
 
-## Deployment limits
+## Live verification
 
-Follow the [native deployment guide](docs/free-deployment.md), then run the [live checklist](docs/live-checklist.md). Public deployment is pending. [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes and shares 750 hours per workspace each month. [Neon Free](https://neon.com/pricing) lists 100 CU-hours monthly and 1 GB storage per project. Confirm your dashboard limits before loading data.
+We tested [commit `4c1af19`](https://github.com/Rutuja-Murkute98/pizzapulse/commit/4c1af19) on Render with Neon PostgreSQL. The [app](https://pizzapulse-demo.onrender.com/live) and [database health check](https://pizzapulse-demo.onrender.com/health) each returned HTTP 200 on three consecutive checks.
 
-Cold starts can delay the first request. The separate Windows scheduler requires an awake, connected machine. Provider quotas can stop a question even before the application cap. The latest audit found four unresolved advisories in orjson 3.13.0. See the [audit notes](docs/phase4-results.md#audit) before publishing.
+In one Playwright session, an approved manager asked **“Show me daily revenue for October 2026.”** The response took **8.23 seconds** and used **3 provider attempts**.
+
+| Check | Observed result |
+| --- | --- |
+| Account access | The signup form listed 10 stores and rejected an empty submission. The manager stayed signed in after reload. After logout, opening chat redirected to login. |
+| Answer and chart | The SQL was visible. The table covered all 31 days. The chart rendered at desktop and mobile widths without horizontal page scrolling. |
+| CSV and history | The downloaded CSV matched all 31 rows and both columns of the response. The question and answer reopened from history after reload. |
+| Threshold alert | The test alert survived a reload and was then deleted. |
+
+This single run checked the user journey. It did not independently verify revenue totals, measure typical latency or test scheduled alert delivery.
+
+## Free-tier limits
+
+- **Hosting.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes. [Neon Free](https://neon.com/pricing) also scales down when idle and limits monthly compute and database storage. Check the project dashboard before loading more data.
+- **AI budget.** The web app and scheduler share a limit of 40 provider attempts per rolling 24 hours. One question can use several attempts. Provider quotas may stop requests sooner.
+- **Fallback accuracy.** With Groq disabled, the small SQL fallback test scored 7/10, lower than the 54/60 primary run. The question sets differed, so these scores are not a head-to-head comparison.
+- **Scheduled delivery.** Reports and alerts depend on a separate Windows scheduler. If the laptop is asleep or offline, delivery can be delayed.
+- **Dependency risk.** The [Phase 4 audit](docs/phase4-results.md#audit) flagged four advisories in the pinned `orjson` 3.13.0. Use synthetic data only and recheck the dependency before expanding access.
+
+See the [deployment guide](docs/free-deployment.md) and [live verification checklist](docs/live-checklist.md) to reproduce the setup.
 
 ## Demo screenshots
 
